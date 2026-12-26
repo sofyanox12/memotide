@@ -8,7 +8,7 @@ use crate::input::Text;
 pub const SHORT_ID_LENGTH: usize = 8;
 /// Kind of a memory that nobody has judged yet.
 pub const UNCLASSIFIED: &str = "unclassified";
-const DATE_LENGTH: usize = "2026-01-31".len();
+pub const DATE_LENGTH: usize = "2026-01-31".len();
 
 pub type IdText = Text<36>;
 pub type BodyText = Text<16_000>;

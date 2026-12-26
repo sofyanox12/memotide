@@ -228,7 +228,7 @@ pub(crate) fn insert(db: &Connection, draft: &Draft, created_at: &str) -> Result
 /// The new memory is its own best match, so the relevance floor is measured against itself.
 pub(crate) fn find_similar(db: &Connection, id: &str, text: &str, as_of: &str) -> Result<Vec<Brief>> {
     let settings = settings::load(db)?;
-    let search = Search { query: text, context: None, kinds: &[], as_of, limit: settings.similar_limit + 1 };
+    let search = Search { query: text, as_of, limit: settings.similar_limit + 1, ..Search::default() };
     let hits = find_relevant(db, &search, &settings)?;
     let others = hits.iter().filter(|hit| hit.memory.id != id);
     Ok(others.map(|hit| hit.brief(&settings).memory).collect())

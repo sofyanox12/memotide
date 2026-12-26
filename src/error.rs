@@ -19,9 +19,11 @@ pub enum Error {
     InvalidSetting(String, f64),
     #[error("Id \"{0}\" is ambiguous; pass more characters")]
     AmbiguousId(String),
+    #[error("Memory {0} is not among the results of this search; repeat the search that it came from")]
+    NotAResult(String),
     #[error("Memory {0} is no longer active; use memory_recall to find its replacement")]
     Inactive(String),
-    #[error("\"{0}\" is not a UTC timestamp such as 2026-01-31T08:00:00Z")]
+    #[error("\"{0}\" is not a UTC date or timestamp such as 2026-01-31 or 2026-01-31T08:00:00Z")]
     InvalidTimestamp(String),
     #[error("\"{0}\" is not a valid id; use up to 32 lowercase letters, digits, - and _")]
     InvalidId(String),

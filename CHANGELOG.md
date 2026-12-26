@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `newest` and `since` for `memory_recall`, to list matches by date and to leave out older ones.
+- `after` for `memory_recall`, to continue a search whose results were cut.
+
+### Changed
+
+- `asOf` also accepts a date.
+- `memory_recall` counts the results left out by `limit` and not only those left out by the token budget.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
