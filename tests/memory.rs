@@ -3,6 +3,7 @@ mod common;
 use common::{args, remember, remember_with, replace, sandbox, search, texts};
 use memotide::Error;
 use memotide::budget::{TokenBudget, estimate_tokens};
+use memotide::context::{Exclusion, context};
 use memotide::db;
 use memotide::model::{SHORT_ID_LENGTH, Status, short_id};
 use memotide::recall::{Inspection, RecallArgs, inspect};
@@ -139,6 +140,44 @@ fn retired_or_unknown_memories_cannot_be_built_upon() {
 }
 
 #[test]
+fn context_stays_within_budget_and_reports_what_it_left_out() {
+    let mut s = sandbox();
+    for index in 0..20 {
+        remember(&mut s.db, &format!("release checklist step {index}: verify the changelog and tag"));
+    }
+    let packet = context(
+        &mut s.db,
+        &args(json!({ "query": "release checklist", "maxTokens": 300 })),
+        TokenBudget::default(),
+    )
+    .unwrap();
+    assert!(!packet.abstained && packet.tokens <= packet.token_budget);
+    assert!(estimate_tokens(&packet.text) <= packet.token_budget);
+    assert_eq!(packet.excluded[&Exclusion::Budget] + packet.text.lines().count(), 20);
+}
+
+#[test]
+fn context_shows_both_sides_of_a_dispute_and_withholds_what_rests_on_it() {
+    let mut s = sandbox();
+    let node = remember_with(&mut s.db, "museum wall color is ivory", &json!({ "key": "color" }));
+    let rust = remember_with(&mut s.db, "museum wall color is olive", &json!({ "key": "color" }));
+    remember_with(&mut s.db, "museum wall color suits the frames", &json!({ "dependencies": [node.id] }));
+    let packet =
+        context(&mut s.db, &args(json!({ "query": "museum wall color" })), TokenBudget::default()).unwrap();
+    assert_eq!(packet.conflicts["color"], [node.id, rust.id]);
+    assert_eq!(packet.excluded[&Exclusion::ProvenanceConflict], 1);
+    assert!(!packet.text.contains("frames"));
+}
+
+#[test]
+fn context_abstains_when_nothing_matches() {
+    let mut s = sandbox();
+    assert!(
+        context(&mut s.db, &args(json!({ "query": "anything" })), TokenBudget::default()).unwrap().abstained
+    );
+}
+
+#[test]
 fn forgetting_erases_all_versions_and_derived_memories_from_disk() {
     let mut s = sandbox();
     let secret = remember(&mut s.db, "token is examplevalue");
@@ -188,4 +227,16 @@ fn a_budget_keeps_the_best_hits_and_says_how_many_are_missing() {
     assert_eq!(some.items.len() + some.omitted, all.items.len());
     assert_eq!(texts(&some.items), texts(&all.items)[..some.items.len()]);
     assert!(estimate_tokens(&serde_json::to_string(&some).unwrap()) <= small.get() as usize);
+}
+
+#[test]
+fn an_agent_can_lower_the_budget_but_not_raise_it() {
+    let mut s = sandbox();
+    let owner: TokenBudget = "500".parse().unwrap();
+    for (asked, granted) in [(300, 300), (9000, 500)] {
+        let input = args(json!({ "query": "x", "maxTokens": asked }));
+        let packet = context(&mut s.db, &input, owner).unwrap();
+        assert_eq!(packet.token_budget, granted);
+    }
+    assert!("299".parse::<TokenBudget>().is_err());
 }
