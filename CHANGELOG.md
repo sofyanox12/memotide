@@ -4,6 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+### Added
+
+- Programs for Linux, macOS and Windows to download, with checksums and build attestations.
+- A warning in `setup` when a client keeps a memory of its own, and `--replace-memory` to copy its notes and turn it off.
+- The `--context` option of `import`.
+- Installation instructions for agents in `llms-install.md`.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added
@@ -13,5 +22,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Import from JSON, JSONL, Markdown and plain text.
 - Guided setup and removal for MCP clients on Linux, macOS and Windows.
 
-[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/sofyanox12/memotide/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sofyanox12/memotide/releases/tag/v0.1.0

@@ -1,19 +1,37 @@
 # Installation
 
-## Build the program
+## Get the program
 
-Install [Rust](https://rustup.rs) 1.89 or newer and a C compiler, which is needed to build SQLite:
+### Download it
 
-| System | C compiler |
+Each [release](https://github.com/sofyanox12/memotide/releases/latest) has an archive per system:
+
+| System | Archive |
 |---|---|
-| Linux | `gcc` or `clang`, for example from `build-essential` on Debian and Ubuntu |
-| macOS | `xcode-select --install` |
-| Windows | [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the C++ workload |
+| Linux, Intel or AMD | `memotide-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, ARM | `memotide-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS, Apple silicon | `memotide-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `memotide-x86_64-apple-darwin.tar.gz` |
+| Windows, Intel or AMD | `memotide-x86_64-pc-windows-msvc.zip` |
 
-Then run this in the source folder:
+The Linux programs need glibc 2.35 or newer, which comes with Ubuntu 22.04, Debian 12 and later. On older systems and on Alpine, [build it](#build-it) instead.
+
+Unpack the archive and move the program to a folder where it can stay, since your clients will start it from there. `~/.local/bin` is common on Linux and macOS, and `%LOCALAPPDATA%\Programs\memotide` on Windows. If that folder is not in your `PATH`, run the program by its full path.
+
+The programs are not signed with an Apple or Microsoft certificate, so the system may warn you or refuse to start them. You can check that a file was built by this repository before you allow it:
 
 ```bash
-cargo install --path . --locked
+gh attestation verify memotide-aarch64-apple-darwin.tar.gz --repo sofyanox12/memotide
+```
+
+On macOS, `xattr -d com.apple.quarantine memotide` then lifts the block. On Windows, the warning has a "Run anyway" option under "More info". `SHA256SUMS` in the release lists the checksums.
+
+### Build it
+
+Install [Rust](https://rustup.rs) 1.89 or newer and a C compiler, which is needed to build SQLite. That is `gcc` or `clang` on Linux, `xcode-select --install` on macOS, and the C++ workload of the [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) on Windows. Then run:
+
+```bash
+cargo install --git https://github.com/sofyanox12/memotide --locked
 ```
 
 ## Connect your clients
@@ -26,6 +44,14 @@ The command looks for Claude Code, Claude Desktop, Codex, Gemini CLI, Antigravit
 
 Restart the clients afterwards. They should list six tools whose names begin with `memory_`.
 
+### Clients with a memory of their own
+
+Claude Code, Codex and Gemini CLI can keep memories themselves. With two memories, an agent may save to either, so `setup` points this out for each client where it is turned on and asks whether memotide should take over. There is no default answer.
+
+If you agree, the notes that Claude Code keeps are copied to memotide, with their project as the context. After that, the client's own memory is turned off. The original files are not deleted, and if a step before it fails, the client's memory stays on. What Codex and Gemini CLI hold is not copied, because it consists of logs and proposals rather than single memories.
+
+To go back, use `/memory` in Claude Code, `codex features enable memories`, or `experimental.autoMemory` in the settings of Gemini CLI.
+
 ### Without questions
 
 In scripts, options take the place of the questions. Without `--client`, all clients that are found are connected.
@@ -33,14 +59,10 @@ In scripts, options take the place of the questions. Without `--client`, all cli
 ```bash
 memotide setup --dry-run
 memotide setup --yes --client cursor --client vs-code --instructions
+memotide setup --yes --client claude-code --replace-memory
 ```
 
-An agent that can run commands can also do the installation. From the source folder, you could ask it:
-
-```text
-Install memotide by following docs/INSTALL.md. Show me the output of
-"memotide setup --dry-run --instructions" before you run it with --yes.
-```
+Without `--replace-memory`, a client's own memory is only reported.
 
 ### Other clients
 
@@ -63,16 +85,17 @@ You may also want to add [these instructions](../src/setup/instructions.md) to t
 
 ## Update or remove
 
-To update, run the install command again with the new source. Your memories are kept.
+To update, replace the program with a newer one in the same way that you installed it. Your memories are kept.
 
-To remove memotide, disconnect it from your clients first and then remove the program:
+To remove memotide, disconnect it from your clients first:
 
 ```bash
 memotide uninstall
-cargo uninstall memotide
 ```
 
-The first command takes out the entries and instructions that `setup` added, after showing them to you. It keeps your memories unless you choose to delete them or pass `--purge`, which cannot be undone. Entries that you added to other clients by hand, databases at other locations and the backups of edited files are left for you to delete.
+Then delete the program, or run `cargo uninstall memotide` if you built it.
+
+The command takes out the entries and instructions that `setup` added, after showing them to you. It keeps your memories unless you choose to delete them or pass `--purge`, which cannot be undone. Entries that you added to other clients by hand, databases at other locations and the backups of edited files are left for you to delete.
 
 ## Troubleshooting
 

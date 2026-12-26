@@ -8,14 +8,20 @@ Agents can save what they learn, search it in later sessions and correct it when
 
 ## Install
 
-You need Rust 1.89 or newer and a C compiler. In the source folder, run:
+Download the program for Linux, macOS or Windows from the [latest release](https://github.com/sofyanox12/memotide/releases/latest), move it to a folder where it can stay, and run:
 
 ```bash
-cargo install --path . --locked
 memotide setup
 ```
 
-`setup` connects the MCP clients on your computer and asks before it changes anything. The [installation guide](docs/INSTALL.md) has the details for Linux, macOS and Windows.
+This connects the MCP clients on your computer and asks before it changes anything. The [installation guide](docs/INSTALL.md) has the details and explains how to build from source.
+
+An agent that can run commands can also do this for you. Paste this into it:
+
+```text
+Install memotide for me by following these instructions:
+https://raw.githubusercontent.com/sofyanox12/memotide/main/llms-install.md
+```
 
 ## Use
 
