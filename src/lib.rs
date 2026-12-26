@@ -8,6 +8,7 @@ pub mod input;
 pub mod model;
 pub mod profile;
 pub mod recall;
+pub mod review;
 pub mod settings;
 pub mod usage;
 pub mod write;

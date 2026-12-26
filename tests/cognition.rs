@@ -4,13 +4,18 @@ use common::{Sandbox, args, remember, remember_with, replace, sandbox, search, t
 use memotide::budget::TokenBudget;
 use memotide::context::context;
 use memotide::db;
-use memotide::model::Status;
+use memotide::model::{Status, UNCLASSIFIED};
+use memotide::review::{Review, review};
 use memotide::settings::{self, Retention};
 use memotide::write::forget;
 use serde_json::{Value, json};
 
 fn profile(s: &mut Sandbox, input: Value) -> String {
     context(&mut s.db, &args(input), TokenBudget::default()).unwrap().text
+}
+
+fn judge(s: &mut Sandbox, input: Value) -> Review {
+    review(&mut s.db, &args(input), TokenBudget::default()).unwrap()
 }
 
 #[test]
@@ -61,6 +66,34 @@ fn a_memory_is_found_by_the_situation_it_was_stored_in() {
     assert_eq!(texts(&search(&mut s.db, json!({ "query": "lighthouse" }))), ["the stairs need new rails"]);
     let fixed = replace(&mut s.db, &id, "the stairs have new rails").id;
     assert_eq!(db::find(&s.db, &fixed).unwrap().context.as_deref(), Some("lighthouse restoration"));
+}
+
+#[test]
+fn review_hands_out_unjudged_memories_until_none_are_left() {
+    let mut s = sandbox();
+    remember(&mut s.db, "north pump capacity is 256 litres per hour");
+    remember(&mut s.db, "north pump capacity is 512 litres per hour");
+    for note in ["maple shelves need varnish", "ferry leaves before noon", "copper bells ring twice"] {
+        remember_with(&mut s.db, note, &json!({ "kind": "fact" }));
+    }
+    let first = judge(&mut s, json!({ "limit": 1 }));
+    assert_eq!((first.remaining, first.items.items.len()), (2, 1));
+    let item = &first.items.items[0];
+    assert_eq!((item.memory.kind.as_str(), item.similar.len()), (UNCLASSIFIED, 1));
+
+    let judgements = json!({ &item.memory.id: "Fact", &item.similar[0].id: "observation" });
+    let done = judge(&mut s, json!({ "judgements": judgements }));
+    assert_eq!((done.remaining, done.items.items.len()), (0, 0));
+    assert_eq!(db::find(&s.db, &item.memory.id).unwrap().kind, "fact");
+}
+
+#[test]
+fn an_unknown_id_leaves_all_judgements_unapplied() {
+    let mut s = sandbox();
+    let id = remember(&mut s.db, "ferry leaves before noon").id;
+    let input = args(json!({ "judgements": { &id: "fact", "ffffffff": "fact" } }));
+    assert!(review(&mut s.db, &input, TokenBudget::default()).is_err());
+    assert_eq!(db::find(&s.db, &id).unwrap().kind, UNCLASSIFIED);
 }
 
 #[test]
