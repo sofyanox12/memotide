@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The icon and the logo in the command line are simpler.
 - The database format is now 2. Existing databases are migrated when they are first opened, after a copy is saved beside them. Version 0.1.2 and earlier cannot open a migrated database.
 
 ## [0.1.2] - 2026-12-26
