@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::budget::{Fitted, TokenBudget, fit};
 use crate::db;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::input::{Count, Text};
 use crate::model::{Brief, IdText, KindText, Memory, QueryText, origin};
 use crate::settings::{self, Settings};
@@ -30,15 +30,16 @@ const OCCURRENCES: &str =
 
 const CANDIDATES: &str = "
 WITH hits AS MATERIALIZED (
-  SELECT m.seq, memories_fts.rank AS position
+  SELECT m.seq, m.created_at, memories_fts.rank AS position
   FROM memories_fts JOIN memories m ON m.seq = memories_fts.rowid
   WHERE memories_fts MATCH ?1
     AND m.created_at <= ?2 AND (m.retired_at IS NULL OR m.retired_at > ?2)
     AND (?3 = '[]' OR m.kind IN (SELECT lower(value) FROM json_each(?3)))
-  ORDER BY position, m.seq DESC LIMIT 50
+    AND m.created_at >= ?4
+  ORDER BY position, m.seq DESC LIMIT iif(?5, -1, 50)
 )
 SELECT hits.seq, -hits.position, vitality.wear FROM hits JOIN vitality USING (seq)
-ORDER BY hits.position, hits.seq DESC";
+ORDER BY iif(?5, hits.created_at, NULL) DESC, iif(?5, NULL, hits.position), hits.seq DESC";
 
 // The unary plus keeps SQLite from running one full-text lookup per candidate.
 const CONTEXT_MATCHES: &str = "
@@ -63,8 +64,16 @@ pub struct RecallArgs {
     pub limit: Count<1, 50, 10>,
     #[serde(default)]
     pub kinds: Vec<KindText>,
-    /// Answer as the store stood at this UTC instant.
+    /// Answer as the store stood at this UTC date or instant.
     pub as_of: Option<Text<32>>,
+    /// Only memories stored from this UTC date or instant on.
+    pub since: Option<Text<32>>,
+    /// List every match by date instead of the best ones, to see what happened lately. Name only
+    /// the subject in `query`, without words such as "latest". For one fact, leave this out.
+    #[serde(default)]
+    pub newest: bool,
+    /// Continue the same search after this id, the last one of the results so far.
+    pub after: Option<IdText>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -78,11 +87,14 @@ pub struct InspectArgs {
     pub include_inactive: bool,
 }
 
+#[derive(Default)]
 pub struct Search<'a> {
     pub query: &'a str,
     pub context: Option<&'a str>,
     pub kinds: &'a [KindText],
     pub as_of: &'a str,
+    pub since: &'a str,
+    pub newest: bool,
     pub limit: usize,
 }
 
@@ -125,16 +137,24 @@ pub enum Inspection {
 pub fn recall(db: &mut Connection, args: &RecallArgs, budget: TokenBudget) -> Result<Recalled> {
     let now = db::now(db)?;
     let past = args.as_of.as_ref().map(|instant| db::parse_instant(db, instant)).transpose()?;
+    let since = args.since.as_ref().map(|instant| db::parse_instant(db, instant)).transpose()?;
     let search = Search {
         query: &args.query,
         context: args.context.as_deref(),
         kinds: &args.kinds,
         as_of: past.as_ref().unwrap_or(&now),
+        since: since.as_deref().unwrap_or_default(),
+        newest: args.newest,
         limit: args.limit.get() as usize,
     };
     let settings = settings::load(db)?;
-    let hits = find_focused(db, &search, &settings)?;
-    let fitted = fit(hits.iter().map(|hit| hit.brief(&settings)).collect(), budget)?;
+    let candidates = match &args.after {
+        Some(id) => following(db, &search, &settings, id)?,
+        None => focus(db, &search, &settings)?,
+    };
+    let hits = hydrate(db, &candidates[..candidates.len().min(search.limit)])?;
+    let mut fitted = fit(hits.iter().map(|hit| hit.brief(&settings)).collect(), budget)?;
+    fitted.omitted = candidates.len() - fitted.items.len();
     if past.is_none() {
         let used: Vec<i64> = hits.iter().take(fitted.items.len()).map(|hit| hit.seq).collect();
         usage::record(db, &used, day(&now))?;
@@ -145,7 +165,7 @@ pub fn recall(db: &mut Connection, args: &RecallArgs, budget: TokenBudget) -> Re
 pub fn inspect(db: &mut Connection, args: &InspectArgs, budget: TokenBudget) -> Result<Inspection> {
     if let Some(id) = &args.id {
         let memory = db::find(db, id)?;
-        let seq = db.query_row("SELECT seq FROM memories WHERE id = ?1", [&memory.id], |row| row.get(0))?;
+        let seq = db::position(db, &memory)?;
         usage::record(db, &[seq], day(&db::now(db)?))?;
         return Ok(Inspection::One(Box::new(memory)));
     }
@@ -181,20 +201,45 @@ pub fn day(timestamp: &str) -> &str {
     timestamp.split('T').next().unwrap_or(timestamp)
 }
 
-/// Relevant matches up to the first clear drop in score, so a precise question gets few
-/// results and a broad one gets more.
 pub fn find_focused(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Hit>> {
-    let mut candidates = rank(db, search, settings)?;
-    let drop = candidates.windows(2).position(|pair| pair[1].score < pair[0].score * settings.score_drop);
-    candidates.truncate(drop.map_or(search.limit, |last| search.limit.min(last + 1)));
+    let mut candidates = focus(db, search, settings)?;
+    candidates.truncate(search.limit);
     hydrate(db, &candidates)
 }
 
-/// Matches without the ones far weaker than the best.
 pub fn find_relevant(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Hit>> {
-    let mut candidates = rank(db, search, settings)?;
+    let mut candidates = relevant(db, search, settings)?;
     candidates.truncate(search.limit);
     hydrate(db, &candidates)
+}
+
+/// Relevant matches up to the first clear drop in score, so a precise question gets few
+/// results and a broad one gets more. A list by date is complete.
+fn focus(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Candidate>> {
+    if search.newest {
+        return rank(db, search, settings);
+    }
+    let mut candidates = relevant(db, search, settings)?;
+    let drop = candidates.windows(2).position(|pair| pair[1].score < pair[0].score * settings.score_drop);
+    candidates.truncate(drop.map_or(candidates.len(), |last| last + 1));
+    Ok(candidates)
+}
+
+/// Matches without the ones far weaker than the best.
+fn relevant(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Candidate>> {
+    let mut candidates = rank(db, search, settings)?;
+    let floor = candidates.first().map_or(0.0, |best| best.score * settings.relevance_floor);
+    candidates.retain(|candidate| candidate.score >= floor);
+    Ok(candidates)
+}
+
+/// What comes after a result. Weak matches are kept, because showing the first results
+/// strengthens them, which would push others below a limit that depends on the best score.
+fn following(db: &Connection, search: &Search, settings: &Settings, id: &str) -> Result<Vec<Candidate>> {
+    let seq = db::position(db, &db::find(db, id)?)?;
+    let mut candidates = rank(db, search, settings)?;
+    let last = candidates.iter().position(|candidate| candidate.seq == seq);
+    Ok(candidates.split_off(last.ok_or_else(|| Error::NotAResult(id.to_owned()))? + 1))
 }
 
 /// Scores matches on ids alone, so records are only read for the ones that are returned.
@@ -203,19 +248,20 @@ fn rank(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Can
         return Ok(Vec::new());
     };
     let mut candidates = matches(db, search, &terms, settings)?;
+    if search.newest {
+        return Ok(candidates);
+    }
     if let Some(context) = search.context {
         favor_context(db, &mut candidates, context, settings.context_weight)?;
     }
     candidates.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let floor = candidates.first().map_or(0.0, |best| best.score * settings.relevance_floor);
-    candidates.retain(|candidate| candidate.score >= floor);
     Ok(candidates)
 }
 
 fn matches(db: &Connection, search: &Search, terms: &str, settings: &Settings) -> Result<Vec<Candidate>> {
     let kinds = serde_json::to_string(search.kinds)?;
     let mut statement = db.prepare_cached(CANDIDATES)?;
-    let rows = statement.query_map((terms, search.as_of, kinds), |row| {
+    let rows = statement.query_map((terms, search.as_of, kinds, search.since, search.newest), |row| {
         let strength = usage::strength(row.get(2)?, settings);
         let faded = 1.0 - settings.fading_weight * (1.0 - strength);
         Ok(Candidate { seq: row.get(0)?, score: row.get::<_, f64>(1)? * faded, strength })
@@ -273,7 +319,10 @@ fn terms(query: &str) -> Vec<String> {
 
 impl Recalled {
     pub fn note(&self) -> Option<String> {
-        let notes: Vec<String> = self.hits.note().into_iter().chain(self.advice.map(str::to_owned)).collect();
+        let last = self.hits.items.last().map(|hit| &hit.memory.id);
+        let next = last.map(|id| format!("; to continue, repeat the search with \"after\": \"{id}\""));
+        let more = self.hits.note().map(|note| note + &next.unwrap_or_default());
+        let notes: Vec<String> = more.into_iter().chain(self.advice.map(str::to_owned)).collect();
         (!notes.is_empty()).then(|| notes.join("\n"))
     }
 }

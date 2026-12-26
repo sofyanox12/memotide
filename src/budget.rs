@@ -47,7 +47,6 @@ impl<T: Display> Display for Fitted<T> {
 
 impl<T> Fitted<T> {
     pub fn note(&self) -> Option<String> {
-        (self.omitted > 0)
-            .then(|| format!("{} more left out by the token budget; narrow the query", self.omitted))
+        (self.omitted > 0).then(|| format!("{} more left out", self.omitted))
     }
 }

@@ -162,6 +162,24 @@ fn repeated_use_on_one_day_counts_once_and_writes_once() {
 }
 
 #[test]
+fn a_result_strengthened_by_being_shown_does_not_hide_the_next_one() {
+    let mut s = sandbox();
+    let faded = observe(&mut s.db, "orchard gate");
+    let days = period(&s.db, "observation");
+    pass_days(&mut s.db, days - 1);
+    let next = observe(&mut s.db, "orchard ladder leans on the old wall behind the shed");
+    for filler in ["copper bells", "maple shelves", "quiet river", "paper lantern"] {
+        observe(&mut s.db, filler);
+    }
+    let query = json!({ "query": "orchard gate", "limit": 1 });
+    let first = search(&mut s.db, query.clone())[0].memory.id.clone();
+    let mut rest = query;
+    rest["after"] = json!(first);
+    let second = search(&mut s.db, rest)[0].memory.id.clone();
+    assert_eq!([first, second], [faded, next]);
+}
+
+#[test]
 fn deletion_is_spread_over_several_days() {
     let mut s = sandbox();
     settings::set(&s.db, "dailyDeletions", 2.0).unwrap();

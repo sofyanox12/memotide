@@ -15,6 +15,14 @@
 
 `memory_store`, `memory_recall` and `memory_context` accept a `context` that says what the session is about. It is stored with a memory and can be searched later. In a search, it moves related results up.
 
+### Recent changes
+
+By default, `memory_recall` returns the best matches, and their dates do not affect the order. With `newest`, it lists every match by date instead, which suits questions about what happened lately. The query should then name only the subject, because a word such as "latest" would match memories that contain it. A single fact is found sooner without `newest`.
+
+`since` leaves out memories stored before a date, and `asOf` answers as the store stood at one. Both take a UTC date or instant, and a date means its start.
+
+If results are left out, the reply says how many and which `after` continues the search. In the default order, continuing also shows weaker matches, up to the 50 best.
+
 ### Languages and synonyms
 
 Search matches words and recognizes related forms only in English. Agents are therefore asked to turn a question into keywords with synonyms, in the language of the memories. This is English by default, and you can name another language in your agent's instructions.
@@ -84,7 +92,7 @@ These apply to one process. A flag takes precedence over its variable.
 | `--max-tokens` | `MEMOTIDE_MAX_TOKENS` | 1500, from 300 to 25000 |
 | `--device` | `MEMOTIDE_DEVICE` | None |
 
-`--max-tokens` limits the size of search results. The strongest matches are kept, and the agent is told how many were left out. The count is an estimate based on text length.
+`--max-tokens` limits the size of search results. The first results are kept, and the agent is told how many were left out. The count is an estimate based on text length.
 
 The default database is shared by all clients of a user:
 

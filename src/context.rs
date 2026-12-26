@@ -72,8 +72,8 @@ pub fn context(db: &mut Connection, args: &ContextArgs, budget: TokenBudget) -> 
     let session = args.context.as_deref();
     let hits = match &args.query {
         Some(query) => {
-            let search = Search { query, context: session, kinds: &[], as_of: &as_of, limit: CANDIDATES };
-            find_focused(db, &search, &settings)?
+            let scope = Search { as_of: &as_of, limit: CANDIDATES, ..Search::default() };
+            find_focused(db, &Search { query, context: session, ..scope }, &settings)?
         }
         None => profile::core(db, session, CANDIDATES, &settings)?,
     };

@@ -5,7 +5,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, Params, Transaction, TransactionBehavior};
 
 use crate::error::{Error, Result};
-use crate::model::{Memory, SHORT_ID_LENGTH};
+use crate::model::{DATE_LENGTH, Memory, SHORT_ID_LENGTH};
 
 pub const APPLICATION_ID: i32 = 0x4D45_4D54;
 /// Changes with every schema that earlier versions of the program cannot use.
@@ -152,9 +152,11 @@ pub fn now(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT strftime(?1, 'now')", [TIMESTAMP_FORMAT], |row| row.get(0))?)
 }
 
-/// Reads an explicit UTC instant such as `2026-01-31T08:00:00Z`.
+/// Reads an explicit UTC instant such as `2026-01-31T08:00:00Z`, or a date as its first instant.
 pub fn parse_instant(db: &Connection, value: &str) -> Result<String> {
-    let instant = Some(value).filter(|value| value.contains('T') && value.ends_with('Z'));
+    let start = format!("{value}T00:00:00Z");
+    let instant = Some(if value.len() == DATE_LENGTH { &start } else { value })
+        .filter(|value| value.contains('T') && value.ends_with('Z'));
     let parsed = instant.map(|value| timestamp(db, value)).transpose()?.flatten();
     parsed.ok_or_else(|| Error::InvalidTimestamp(value.to_owned()))
 }
@@ -181,6 +183,11 @@ pub fn strings(db: &Connection, sql: &str, params: impl Params) -> Result<Vec<St
     let mut statement = db.prepare_cached(sql)?;
     let rows = statement.query_map(params, |row| row.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The place of a memory in the order of storing.
+pub fn position(db: &Connection, memory: &Memory) -> Result<i64> {
+    Ok(db.query_row("SELECT seq FROM memories WHERE id = ?1", [&memory.id], |row| row.get(0))?)
 }
 
 /// Finds a memory by full id or by any unambiguous prefix.
