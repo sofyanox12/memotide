@@ -15,7 +15,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 | `src/usage.rs` | Usage tracking, fading and expiry |
 | `src/budget.rs` | Token estimates and trimming |
 | `src/settings.rs` | Stored settings and retention |
-| `src/import.rs`, `src/import/` | Reading other tools' exports |
+| `src/export.rs`, `src/import.rs`, `src/import/` | Writing exports, and reading them and those of other tools |
 | `src/setup.rs`, `src/setup/` | Connecting MCP clients |
 | `src/update.rs` | Replacing the program with a newer release |
 | `src/db.rs`, `src/schema.sql`, `src/views.sql` | Connection, schema and defaults |

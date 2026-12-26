@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The `export` command, whose output `import` can read.
 - The `--device` option, to record where memories are stored from, and `devices` to rename a device or assign earlier memories to it.
 
 ### Changed

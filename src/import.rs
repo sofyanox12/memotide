@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{Map, json};
 
 use crate::db;
+use crate::devices::{self, Device};
 use crate::error::{Error, Result};
 use crate::model::{Brief, UNCLASSIFIED};
 use crate::settings;
@@ -27,7 +28,7 @@ pub struct ImportOptions<'a> {
     pub path: &'a Path,
     /// The situation that all of the memories come from, such as a project.
     pub context: Option<&'a str>,
-    /// Id of the device that they are imported from.
+    /// Id of the device for memories that do not name one.
     pub device: Option<&'a str>,
     /// Extra JSON field to read memory text from, tried before the built-in names.
     pub text_field: Option<&'a str>,
@@ -80,6 +81,10 @@ struct Entry {
     text: String,
     kind: Option<String>,
     source: Option<String>,
+    key: Option<String>,
+    context: Option<String>,
+    /// Name of the device that it was first stored from.
+    device: Option<String>,
     tags: Vec<String>,
     created_at: Option<String>,
     ends_at: Option<String>,
@@ -170,7 +175,9 @@ fn save(db: &Connection, entries: Vec<Entry>, options: &ImportOptions) -> Result
     let length = settings::load(db)?.text_length;
     let mut sample = Vec::new();
     for entry in &fresh {
-        let id = insert(db, &draft(entry, options), entry.created_at.as_ref().unwrap_or(&now))?;
+        let device = entry.device.as_ref().map(|name| devices::named(db, name)).transpose()?;
+        let id =
+            insert(db, &draft(entry, device.as_ref(), options), entry.created_at.as_ref().unwrap_or(&now))?;
         if sample.len() < SAMPLE_SIZE {
             sample.push(Brief::new(&db::find(db, &id)?, length));
         }
@@ -209,7 +216,7 @@ fn parse_date(db: &Connection, value: Option<&str>) -> Result<Option<String>> {
     value.map_or(Ok(None), |value| db::timestamp(db, value))
 }
 
-fn draft<'a>(entry: &'a Entry, options: &ImportOptions<'a>) -> Draft<'a> {
+fn draft<'a>(entry: &'a Entry, device: Option<&'a Device>, options: &ImportOptions<'a>) -> Draft<'a> {
     let mut metadata = Map::new();
     if !entry.tags.is_empty() {
         metadata.insert("tags".into(), json!(entry.tags));
@@ -218,12 +225,12 @@ fn draft<'a>(entry: &'a Entry, options: &ImportOptions<'a>) -> Draft<'a> {
         text: &entry.text,
         kind: entry.kind.as_deref().unwrap_or(UNCLASSIFIED),
         source_uri: entry.source.as_deref().unwrap_or_default(),
-        key: None,
+        key: entry.key.as_deref(),
         dependencies: Vec::new(),
         metadata,
         supersedes: None,
-        context: options.context,
-        device: options.device,
+        context: options.context.or(entry.context.as_deref()),
+        device: device.map(|device| &*device.id).or(options.device),
     }
 }
 

@@ -7,6 +7,7 @@ use std::str::FromStr;
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::db;
 use crate::error::{Error, Result};
@@ -77,13 +78,11 @@ pub fn connect(db: &mut Connection, id: &Id) -> Result<Device> {
 }
 
 /// Finds the device with this name, or adds one under a generated id.
-pub fn named(db: &mut Connection, name: &str, new_id: &Id) -> Result<Device> {
+pub fn named(db: &Connection, name: &str) -> Result<Device> {
     let name = check_name(name)?;
-    let tx = db::write(db)?;
-    tx.execute("INSERT INTO devices VALUES (?1, ?2) ON CONFLICT (name) DO NOTHING", [&**new_id, name])?;
-    let sql = "SELECT id FROM devices WHERE name = ?1";
-    let id = tx.query_row(sql, [name], |row| row.get(0))?;
-    tx.commit()?;
+    let id = format!("d{}", &Uuid::new_v4().simple().to_string()[..16]);
+    db.execute("INSERT INTO devices VALUES (?1, ?2) ON CONFLICT (name) DO NOTHING", [&id, name])?;
+    let id = db.query_row("SELECT id FROM devices WHERE name = ?1", [name], |row| row.get(0))?;
     Ok(Device { id, name: name.to_owned() })
 }
 

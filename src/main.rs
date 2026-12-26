@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use memotide::budget::TokenBudget;
 use memotide::devices::{self, Device, Id};
+use memotide::export::export;
 use memotide::import::{ImportOptions, import};
 use memotide::mcp::Session;
 use memotide::recall::RecallArgs;
@@ -81,7 +82,9 @@ enum Command {
     },
     /// Write a consistent copy of the database.
     Backup { target: PathBuf },
-    /// Add memories exported by another tool as JSON, JSONL, Markdown or text.
+    /// Print the active memories as JSON lines, which `import` can read.
+    Export,
+    /// Add memories from an export or another tool, as JSON, JSONL, Markdown or text.
     Import(ImportArgs),
 }
 
@@ -217,6 +220,7 @@ fn run(cli: &Cli) -> Result<()> {
         }
         Command::Backup { target } => db::backup(&open()?, target),
         Command::Devices { change } => manage_devices(&mut open()?, change.as_ref()),
+        Command::Export => export(&open()?, stdout().lock()),
         Command::Import(args) => {
             let mut db = open()?;
             let device = connect(cli, &mut db)?;

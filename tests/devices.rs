@@ -174,9 +174,9 @@ fn only_a_session_with_a_device_is_told_about_devices() {
 
 #[test]
 fn a_device_can_be_found_by_its_name() {
-    let mut s = sandbox();
-    let first = named(&mut s.db, " Office PC ", &id("d1")).unwrap();
-    assert_eq!((first.id.as_str(), first.name.as_str()), ("d1", "Office PC"));
-    assert_eq!(named(&mut s.db, "Office PC", &id("d2")).unwrap(), first);
-    assert!(matches!(named(&mut s.db, "[x]", &id("d3")), Err(Error::InvalidDeviceName(_))));
+    let s = sandbox();
+    let first = named(&s.db, " Office PC ").unwrap();
+    assert_eq!(first.name, "Office PC");
+    assert_eq!(named(&s.db, "Office PC").unwrap(), first);
+    assert!(matches!(named(&s.db, "[x]"), Err(Error::InvalidDeviceName(_))));
 }

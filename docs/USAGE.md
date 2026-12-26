@@ -65,6 +65,7 @@ These are the defaults. An active day is one on which the database was used. Usi
 | `recall --query TEXT` | Search and print JSON |
 | `profile` | Print the core profile |
 | `import PATH` | Add memories from a file or folder |
+| `export` | Print the active memories as JSON lines |
 | `backup FILE` | Copy the database |
 | `expiring` | List memories that are about to be deleted |
 | `forget ID` | Delete a memory, its versions and what was derived from it |
@@ -112,10 +113,17 @@ memotide config retain decision --core
 | Input | Read as |
 |---|---|
 | JSON, JSONL | Objects with a `memory`, `text`, `content` or `fact` field, at any depth |
+| Output of `memotide export` | The same memories with their kind, context, device and date |
 | Knowledge graph JSON | One memory per observation and relation |
 | Markdown with front matter | One memory per file |
 | Other Markdown, plain text | One memory per list item or paragraph, optionally starting with `[date] -` |
 
 Use `--dry-run` to preview the result, `--text-field` for a different JSON field, `--kind` to set the kind of all memories and `--context` to say what they are about. Importing the same data again adds only what is new.
+
+To move memories to another database, export them and import the file there. The history of corrections and the links between memories are left out, so use `backup` for a complete copy.
+
+```bash
+memotide export > memories.jsonl
+```
 
 Chat messages, links between memories, and entries that the source marks as replaced, deleted or expired are skipped. Other tools' databases have to be exported to one of these formats first.

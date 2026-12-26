@@ -72,8 +72,13 @@ impl Reader<'_> {
 
 fn entry(text: String, fields: &Object, date: Option<&str>) -> Entry {
     let uri = fields.get("source").and_then(|source| source["uri"].as_str());
+    // Other tools use these names for other things, so they only count in our own exports.
+    let own = |name| uri.and_then(|_| string(fields, &[name])).map(str::to_owned);
     Entry {
         text,
+        key: own("key"),
+        context: own("context"),
+        device: own("device"),
         kind: string(fields, &KIND).map(str::to_owned),
         source: uri.map(str::to_owned).or_else(|| scalar(fields, &ID)),
         tags: tags(fields),
