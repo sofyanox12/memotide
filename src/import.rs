@@ -22,14 +22,23 @@ const TEXT_EXTENSIONS: [&str; 3] = ["md", "markdown", "txt"];
 const SAMPLE_SIZE: usize = 5;
 const KNOWN: &str = "SELECT EXISTS (SELECT 1 FROM memories WHERE length(text) = length(?1) AND text = ?1)";
 
+#[derive(Clone, Copy, Debug)]
 pub struct ImportOptions<'a> {
     pub path: &'a Path,
+    /// The situation that all of the memories come from, such as a project.
+    pub context: Option<&'a str>,
     /// Extra JSON field to read memory text from, tried before the built-in names.
     pub text_field: Option<&'a str>,
     /// Kind to give every memory instead of the one stated by the source.
     pub kind: Option<&'a str>,
     /// Report what would happen without saving anything.
     pub dry_run: bool,
+}
+
+impl Default for ImportOptions<'_> {
+    fn default() -> Self {
+        Self { path: Path::new("."), context: None, text_field: None, kind: None, dry_run: false }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -70,22 +79,29 @@ struct Entry {
 
 /// Imports a file, or every supported file below a directory, in one transaction.
 pub fn import(db: &mut Connection, options: &ImportOptions) -> Result<ImportReport> {
-    let mut entries = Vec::new();
-    for file in supported_files(options.path)? {
-        entries.extend(read(&file, options.text_field)?);
-    }
+    let mut entries = read_all(options.path, options.text_field)?;
     if let Some(kind) = options.kind {
         for entry in &mut entries {
             entry.kind = Some(kind.to_owned());
         }
     }
     let tx = db::write(db)?;
-    let report = save(&tx, entries, options.dry_run)?;
+    let report = save(&tx, entries, options)?;
     if !options.dry_run {
         db::compact_index(&tx)?;
         tx.commit()?;
     }
     Ok(report)
+}
+
+/// How many memories a file or directory holds.
+pub fn count(path: &Path) -> Result<usize> {
+    Ok(read_all(path, None)?.len())
+}
+
+fn read_all(path: &Path, text_field: Option<&str>) -> Result<Vec<Entry>> {
+    let entries = supported_files(path)?.into_iter().map(|file| read(&file, text_field));
+    Ok(entries.collect::<Result<Vec<_>>>()?.into_iter().flatten().collect())
 }
 
 fn supported_files(path: &Path) -> Result<Vec<PathBuf>> {
@@ -129,7 +145,7 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     extensions.iter().any(|known| extension.eq_ignore_ascii_case(known))
 }
 
-fn save(db: &Connection, entries: Vec<Entry>, dry_run: bool) -> Result<ImportReport> {
+fn save(db: &Connection, entries: Vec<Entry>, options: &ImportOptions) -> Result<ImportReport> {
     let now = db::now(db)?;
     let found = entries.len();
     let mut unique = merge(db, entries, &now)?;
@@ -145,13 +161,13 @@ fn save(db: &Connection, entries: Vec<Entry>, dry_run: bool) -> Result<ImportRep
     let length = settings::load(db)?.text_length;
     let mut sample = Vec::new();
     for entry in &fresh {
-        let id = insert(db, &draft(entry), entry.created_at.as_ref().unwrap_or(&now))?;
+        let id = insert(db, &draft(entry, options.context), entry.created_at.as_ref().unwrap_or(&now))?;
         if sample.len() < SAMPLE_SIZE {
             sample.push(Brief::new(&db::find(db, &id)?, length));
         }
     }
     Ok(ImportReport {
-        dry_run,
+        dry_run: options.dry_run,
         found,
         imported: fresh.len(),
         duplicates: found - retired - fresh.len(),
@@ -184,7 +200,7 @@ fn parse_date(db: &Connection, value: Option<&str>) -> Result<Option<String>> {
     value.map_or(Ok(None), |value| db::timestamp(db, value))
 }
 
-fn draft(entry: &Entry) -> Draft<'_> {
+fn draft<'a>(entry: &'a Entry, context: Option<&'a str>) -> Draft<'a> {
     let mut metadata = Map::new();
     if !entry.tags.is_empty() {
         metadata.insert("tags".into(), json!(entry.tags));
@@ -197,7 +213,7 @@ fn draft(entry: &Entry) -> Draft<'_> {
         dependencies: Vec::new(),
         metadata,
         supersedes: None,
-        context: None,
+        context,
     }
 }
 

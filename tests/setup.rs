@@ -6,7 +6,9 @@ use std::process::Command;
 
 use memotide::budget::TokenBudget;
 use memotide::setup::clients::{Client, Folders};
-use memotide::setup::{Choices, Removal, Server, Step, apply, check, plan, plan_removal, uninstall};
+use memotide::setup::{
+    Choices, Removal, Server, Step, apply, check, conflicts, plan, plan_removal, uninstall,
+};
 use memotide::{Error, db};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -32,7 +34,7 @@ fn server() -> Server {
 }
 
 fn choices(clients: &[Client]) -> Choices {
-    Choices { server: server(), clients: clients.to_vec(), instructions: false }
+    Choices { server: server(), clients: clients.to_vec(), replace: Vec::new(), instructions: false }
 }
 
 fn write(path: &Path, text: &str) {
@@ -221,4 +223,87 @@ fn memories_are_deleted_only_when_asked_for() {
     rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE notes (x)").unwrap();
     assert!(matches!(uninstall(&removal, &c.folders), Err(Error::ForeignDatabase(_))));
     assert!(path.exists());
+}
+
+/// A computer on which Claude Code keeps one note about a project.
+fn computer_with_notes() -> (Computer, Choices) {
+    let c = computer();
+    // Refuses every command: as a script on Windows, and elsewhere because it is not executable.
+    let client = c.folders.programs[0].join("claude").with_extension(if cfg!(windows) { "cmd" } else { "" });
+    write(&client, "@exit /b 1\r\n");
+    let home: String = c
+        .folders
+        .home
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let notes = c.folders.home.join(".claude/projects").join(home + "-code-lighthouse/memory");
+    write(&notes.join("rails.md"), "---\nname: rails\ntype: project\n---\n\nThe stairs need new rails.\n");
+    write(&notes.join("MEMORY.md"), "- [Rails](rails.md): stairs\n");
+    let mut choices = choices(&[Client::ClaudeCode]);
+    choices.server.db = Some(c.root.path().join("m.sqlite"));
+    (c, choices)
+}
+
+/// The change that concerns the client's own memory, without the one that registers memotide.
+fn replacement(choices: &Choices, folders: &Folders) -> Vec<Step> {
+    plan(choices, folders).unwrap().into_iter().filter(|step| matches!(step, Step::Replace(_))).collect()
+}
+
+#[test]
+fn a_clients_own_memory_is_reported_and_left_on_by_default() {
+    let (c, choices) = computer_with_notes();
+    let found = conflicts(&choices, &c.folders).unwrap();
+    assert_eq!((found[0].client, found[0].count), (Client::ClaudeCode, 1));
+    assert!(replacement(&choices, &c.folders).is_empty());
+}
+
+#[test]
+fn replacing_copies_the_notes_and_then_turns_the_memory_off() {
+    let (c, mut choices) = computer_with_notes();
+    let settings = c.folders.home.join(".claude/settings.json");
+    write(&settings, "{\n  // mine\n  \"model\": \"x\"\n}\n");
+    choices.replace = choices.clients.clone();
+    apply(replacement(&choices, &c.folders)).unwrap();
+
+    let mut db = db::open(choices.server.db.as_ref().unwrap()).unwrap();
+    let hits = common::search(&mut db, json!({ "query": "lighthouse" }));
+    assert_eq!(common::texts(&hits), ["The stairs need new rails."]);
+    let text = fs::read_to_string(&settings).unwrap();
+    assert!(text.contains("// mine") && text.contains("\"autoMemoryEnabled\": false"), "{text}");
+    assert!(conflicts(&Choices { replace: Vec::new(), ..choices }, &c.folders).unwrap().is_empty());
+}
+
+#[test]
+fn a_memory_stays_on_if_its_notes_cannot_be_copied() {
+    let (c, mut choices) = computer_with_notes();
+    choices.replace = choices.clients.clone();
+    choices.server.db = Some(c.root.path().join("missing/m.sqlite"));
+    assert!(apply(replacement(&choices, &c.folders)).is_err());
+    assert!(!c.folders.home.join(".claude/settings.json").exists());
+}
+
+#[test]
+fn memories_that_are_off_are_no_conflict() {
+    let c = computer();
+    write(&c.folders.home.join(".claude/settings.json"), "{ \"autoMemoryEnabled\": false }");
+    write(
+        &c.folders.home.join(".codex/config.toml"),
+        "[features]\nmemories = false\n\n[other]\nmemories = true\n",
+    );
+    let choices = choices(&[Client::ClaudeCode, Client::Codex, Client::GeminiCli, Client::Cursor]);
+    assert!(conflicts(&choices, &c.folders).unwrap().is_empty());
+    write(&c.folders.home.join(".codex/config.toml"), "[features]\nmemories = true\n");
+    assert_eq!(conflicts(&choices, &c.folders).unwrap()[0].client, Client::Codex);
+}
+
+#[test]
+fn a_memory_stays_on_if_memotide_could_not_be_connected() {
+    let (c, mut choices) = computer_with_notes();
+    choices.replace = choices.clients.clone();
+    // The stand-in for the client refuses, so registering memotide fails.
+    let steps = plan(&choices, &c.folders).unwrap();
+    assert!(matches!(apply(steps), Err(Error::SetupIncomplete(2))));
+    assert!(!c.folders.home.join(".claude/settings.json").exists());
 }

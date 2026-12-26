@@ -21,18 +21,33 @@ pub struct Edit {
     after: String,
 }
 
-/// Sets `section.name` in a JSON file that may contain comments.
-pub fn set_entry(path: &Path, section: &str, name: &str, value: CstInputValue) -> Result<Option<Edit>> {
+/// Sets `name` below nested sections of a JSON file that may contain comments.
+pub fn set_value(path: &Path, sections: &[&str], name: &str, value: CstInputValue) -> Result<Option<Edit>> {
     let before = read(path)?;
     let text = before.as_deref().filter(|text| !text.trim().is_empty()).unwrap_or("{}\n");
     let root = parse(path, text)?;
-    let servers = root.object_value().and_then(|object| object.object_value_or_create(section));
-    let servers = servers.ok_or_else(|| refuse(path, format!("\"{section}\" is not an object")))?;
-    match servers.get(name) {
+    let mut object = root.object_value().ok_or_else(|| refuse(path, "it is not an object".to_owned()))?;
+    for section in sections {
+        let next = object.object_value_or_create(section);
+        object = next.ok_or_else(|| refuse(path, format!("\"{section}\" is not an object")))?;
+    }
+    match object.get(name) {
         Some(entry) => entry.set_value(value),
-        None => _ = servers.append(name, value),
+        None => _ = object.append(name, value),
     }
     Ok(Edit::new(path, before, root.to_string()))
+}
+
+/// Reads a true or false that is stored in the same way, if there is one.
+pub fn flag(path: &Path, sections: &[&str], name: &str) -> Result<Option<bool>> {
+    let Some(text) = read(path)?.filter(|text| !text.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let root = parse(path, &text)?;
+    let start = root.object_value();
+    let object = sections.iter().fold(start, |object, section| object?.object_value(section));
+    let value = object.and_then(|object| object.get(name)).and_then(|entry| entry.value());
+    Ok(value.and_then(|value| value.as_boolean_lit()).map(|literal| literal.value()))
 }
 
 /// Removes `section.name` again. A file that does not mention the name is not looked at further.

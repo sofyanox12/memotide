@@ -50,4 +50,5 @@ A schema that earlier versions cannot use also raises `FORMAT_VERSION` in `src/d
 2. In `CHANGELOG.md`, move the entries under `Unreleased` to a section with the version and date, and update the links at the end.
 3. Commit as `chore: release vX.Y.Z`, push, and wait for CI to pass.
 4. Tag that commit with `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
-5. Create a GitHub release from the tag with the changelog section as its text.
+
+The tag starts `.github/workflows/release.yml`, which builds the programs and publishes a release with the changelog section as its text. A published version is not changed afterwards, so a mistake is fixed in a new one.

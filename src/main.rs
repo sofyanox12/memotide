@@ -67,10 +67,14 @@ enum Command {
 }
 
 #[derive(Args)]
+#[allow(clippy::struct_excessive_bools)]
 struct SetupArgs {
     /// Client to connect, repeatable. Without it, all that are found.
     #[arg(long = "client", value_enum)]
     clients: Vec<Client>,
+    /// Copy the notes of the clients' own memories to memotide, and turn those memories off.
+    #[arg(long)]
+    replace_memory: bool,
     /// Also add a note on using the memory to the clients' global instructions.
     #[arg(long)]
     instructions: bool,
@@ -102,6 +106,9 @@ struct ImportArgs {
     /// JSON field that holds the memory text, if it has an unusual name.
     #[arg(long)]
     text_field: Option<String>,
+    /// The situation that the memories come from, such as a project.
+    #[arg(long)]
+    context: Option<String>,
     /// Kind for every memory, instead of the one stated by the source.
     #[arg(long)]
     kind: Option<String>,
@@ -112,8 +119,9 @@ struct ImportArgs {
 
 impl<'a> From<&'a ImportArgs> for ImportOptions<'a> {
     fn from(args: &'a ImportArgs) -> Self {
-        let (text_field, kind) = (args.text_field.as_deref(), args.kind.as_deref());
-        Self { path: &args.path, text_field, kind, dry_run: args.dry_run }
+        let ImportArgs { path, text_field, context, kind, dry_run } = args;
+        let (text_field, context) = (text_field.as_deref(), context.as_deref());
+        Self { path, text_field, context, kind: kind.as_deref(), dry_run: *dry_run }
     }
 }
 
@@ -184,7 +192,8 @@ fn set_up(cli: &Cli, args: &SetupArgs) -> Result<()> {
     let clients = if args.clients.is_empty() { Client::installed(&folders) } else { args.clients.clone() };
     let db = cli.db.as_ref().map(std::path::absolute).transpose()?;
     let server = Server { program: std::env::current_exe()?, db, max_tokens: cli.max_tokens };
-    let choices = Choices { server, clients, instructions: args.instructions || !args.yes };
+    let replace = if args.replace_memory { clients.clone() } else { Vec::new() };
+    let choices = Choices { server, clients, replace, instructions: args.instructions || !args.yes };
     setup::run(setup::Options { choices, yes: args.yes, dry_run: args.dry_run }, &folders)
 }
 
