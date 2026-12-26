@@ -85,7 +85,17 @@ You may also want to add [these instructions](../src/setup/instructions.md) to t
 
 ## Update or remove
 
-To update, replace the program with a newer one in the same way that you installed it. Your memories are kept.
+A downloaded program can replace itself with the latest release:
+
+```bash
+memotide update
+```
+
+It asks before it installs anything, unless you pass `--yes`. With `--check`, it only tells you whether there is a newer version. Restart your clients afterwards, because running servers keep the old version.
+
+Before the program is replaced, the download is compared with its checksum and the new version is tried with a copy of your memories. If the [GitHub CLI](https://cli.github.com) is signed in, the build attestation is verified as well. The command needs `curl` and `tar`, which macOS, Windows 10 and later, and most Linux distributions include.
+
+Versions up to 0.1.1 have no `update` command and need to be replaced by hand. If you built memotide with cargo, repeat the `cargo install` command. Your memories are kept in each case.
 
 To remove memotide, disconnect it from your clients first:
 

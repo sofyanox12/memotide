@@ -14,6 +14,19 @@ use crate::settings::{self, Settings};
 use crate::usage;
 
 const MAX_QUERY_TERMS: usize = 64;
+/// A word is familiar if at least one in this many memories contains it. Rarer words are often
+/// strays, such as a foreign name that a question in another language happens to share.
+const MEMORIES_PER_FAMILIAR_WORD: u32 = 1000;
+/// Queries with a smaller share of familiar words are answered with `REPHRASE`.
+const FAMILIAR_SHARE: f64 = 0.6;
+
+pub const REPHRASE: &str = "Few words of this query occur in the memories, so the results may be unrelated. \
+If you have not done so yet, search again with synonyms in the language of the memories, English by default.";
+
+const MEMORY_COUNT: &str = "SELECT count(*) FROM memories";
+
+const OCCURRENCES: &str =
+    "SELECT count(*) FROM (SELECT 1 FROM memories_fts WHERE memories_fts MATCH ?1 LIMIT ?2)";
 
 const CANDIDATES: &str = "
 WITH hits AS MATERIALIZED (
@@ -40,7 +53,9 @@ const LATEST: &str = "SELECT record FROM records WHERE ?1 OR retired_at IS NULL 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct RecallArgs {
-    /// Specific English keywords; matching is lexical, so retry with synonyms.
+    /// 8 to 15 keywords in the language of the memories, English by default, whatever language
+    /// the user speaks. Only words are matched and a memory rarely uses the user's words, so add
+    /// the synonyms and technical terms it may use instead for each idea.
     pub query: QueryText,
     /// What this session is about, such as project and task; favors related memories.
     pub context: Option<QueryText>,
@@ -91,6 +106,15 @@ pub struct BriefHit {
     pub score: f64,
 }
 
+/// Search results, serialized as a plain list.
+#[derive(Debug, Serialize)]
+#[serde(transparent)]
+pub struct Recalled {
+    pub hits: Fitted<BriefHit>,
+    #[serde(skip)]
+    pub advice: Option<&'static str>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum Inspection {
@@ -98,7 +122,7 @@ pub enum Inspection {
     Latest(Fitted<Brief>),
 }
 
-pub fn recall(db: &mut Connection, args: &RecallArgs, budget: TokenBudget) -> Result<Fitted<BriefHit>> {
+pub fn recall(db: &mut Connection, args: &RecallArgs, budget: TokenBudget) -> Result<Recalled> {
     let now = db::now(db)?;
     let past = args.as_of.as_ref().map(|instant| db::parse_instant(db, instant)).transpose()?;
     let search = Search {
@@ -115,7 +139,7 @@ pub fn recall(db: &mut Connection, args: &RecallArgs, budget: TokenBudget) -> Re
         let used: Vec<i64> = hits.iter().take(fitted.items.len()).map(|hit| hit.seq).collect();
         usage::record(db, &used, day(&now))?;
     }
-    Ok(fitted)
+    Ok(Recalled { hits: fitted, advice: advice(db, &args.query)? })
 }
 
 pub fn inspect(db: &mut Connection, args: &InspectArgs, budget: TokenBudget) -> Result<Inspection> {
@@ -128,6 +152,28 @@ pub fn inspect(db: &mut Connection, args: &InspectArgs, budget: TokenBudget) -> 
     let length = settings::load(db)?.text_length;
     let latest = db::memories(db, LATEST, (args.include_inactive, args.limit.get()))?;
     Ok(Inspection::Latest(fit(latest.iter().map(|memory| Brief::new(memory, length)).collect(), budget)?))
+}
+
+pub fn advice(db: &Connection, query: &str) -> Result<Option<&'static str>> {
+    Ok(is_unfamiliar(db, query)?.then_some(REPHRASE))
+}
+
+/// Whether most words of a query are missing from the memories, as when it is in another language.
+#[allow(clippy::cast_precision_loss)]
+pub fn is_unfamiliar(db: &Connection, query: &str) -> Result<bool> {
+    let terms = terms(query);
+    let memories: u32 = db.query_row(MEMORY_COUNT, [], |row| row.get(0))?;
+    if terms.is_empty() || memories == 0 {
+        return Ok(false);
+    }
+    let needed = memories.div_ceil(MEMORIES_PER_FAMILIAR_WORD);
+    let mut statement = db.prepare_cached(OCCURRENCES)?;
+    let mut familiar = 0;
+    for term in &terms {
+        let found: u32 = statement.query_row((term, needed), |row| row.get(0))?;
+        familiar += usize::from(found == needed);
+    }
+    Ok((familiar as f64) < terms.len() as f64 * FAMILIAR_SHARE)
 }
 
 /// The date part of a stored timestamp.
@@ -208,17 +254,28 @@ fn seq_list(candidates: &[Candidate]) -> Result<String> {
     Ok(serde_json::to_string(&candidates.iter().map(|candidate| candidate.seq).collect::<Vec<_>>())?)
 }
 
-/// Quotes every term, so user text can never be parsed as FTS5 query syntax.
 fn match_expression(query: &str) -> Option<String> {
+    let terms = terms(query);
+    (!terms.is_empty()).then(|| terms.join(" OR "))
+}
+
+/// Quotes every term, so user text can never be parsed as FTS5 query syntax.
+fn terms(query: &str) -> Vec<String> {
     let lowered = query.to_lowercase();
     let mut seen = BTreeSet::new();
-    let terms: Vec<String> = lowered
+    lowered
         .split(|c: char| !c.is_alphanumeric())
         .filter(|term| !term.is_empty() && seen.insert(*term))
         .take(MAX_QUERY_TERMS)
         .map(|term| format!("\"{term}\""))
-        .collect();
-    (!terms.is_empty()).then(|| terms.join(" OR "))
+        .collect()
+}
+
+impl Recalled {
+    pub fn note(&self) -> Option<String> {
+        let notes: Vec<String> = self.hits.note().into_iter().chain(self.advice.map(str::to_owned)).collect();
+        (!notes.is_empty()).then(|| notes.join("\n"))
+    }
 }
 
 impl Display for BriefHit {

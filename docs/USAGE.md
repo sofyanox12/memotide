@@ -15,6 +15,12 @@
 
 `memory_store`, `memory_recall` and `memory_context` accept a `context` that says what the session is about. It is stored with a memory and can be searched later. In a search, it moves related results up.
 
+### Languages and synonyms
+
+Search matches words and recognizes related forms only in English. Agents are therefore asked to turn a question into keywords with synonyms, in the language of the memories. This is English by default, and you can name another language in your agent's instructions.
+
+If few words of a query occur in the memories, the result includes advice to rephrase it. `memory_context` returns the advice as `advice`, and the `recall` command prints it to standard error. It can also appear because nothing on the subject is stored.
+
 ### Core profile
 
 Without a query, `memory_context` returns the memories that matter in most sessions, such as who the user is and how they like to work. These are the ones whose kind belongs to the core, with the most used first.
@@ -43,6 +49,7 @@ These are the defaults. An active day is one on which the database was used. Usi
 |---|---|
 | `setup` | Connect MCP clients |
 | `uninstall` | Disconnect MCP clients |
+| `update` | Install the latest release, or look for one with `--check` |
 | `mcp` | Run the server, as clients do |
 | `recall --query TEXT` | Search and print JSON |
 | `profile` | Print the core profile |

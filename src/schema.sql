@@ -43,7 +43,7 @@ INSERT INTO settings VALUES
   ('fadingWeight', 0.5, 0.0, 1.0),
   ('fadingHalvings', 6.0, 0.0, 100.0),
   ('relevanceFloor', 0.5, 0.0, 1.0),
-  ('scoreDrop', 0.7, 0.0, 1.0),
+  ('scoreDrop', 0.6, 0.0, 1.0),
   ('similarLimit', 3, 0, 20),
   ('textLength', 600, 50, 16000),
   ('fadedTextLength', 200, 50, 16000),

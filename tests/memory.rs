@@ -1,12 +1,12 @@
 mod common;
 
-use common::{args, remember, remember_with, replace, sandbox, search, texts};
+use common::{FOREIGN_QUERIES, args, remember, remember_with, replace, sandbox, search, texts};
 use memotide::Error;
 use memotide::budget::{TokenBudget, estimate_tokens};
 use memotide::context::{Exclusion, context};
 use memotide::db;
 use memotide::model::{SHORT_ID_LENGTH, Status, short_id};
-use memotide::recall::{Inspection, RecallArgs, inspect};
+use memotide::recall::{Inspection, REPHRASE, RecallArgs, inspect, is_unfamiliar};
 use memotide::settings;
 use memotide::write::{CorrectArgs, Outcome, StoreArgs, correct, forget, store};
 use serde_json::json;
@@ -34,6 +34,35 @@ fn recall_drops_hits_far_below_the_best_one() {
     assert!(
         hits.iter().all(|hit| hit.score >= hits[0].score * settings::load(&s.db).unwrap().relevance_floor)
     );
+}
+
+#[test]
+fn a_word_counts_as_familiar_by_its_share_of_the_memories() {
+    let mut s = sandbox();
+    assert!(!is_unfamiliar(&s.db, "anything").unwrap());
+    remember(&mut s.db, "a single lantern");
+    assert!(!is_unfamiliar(&s.db, "lanterns").unwrap());
+    assert!(is_unfamiliar(&s.db, "penguin").unwrap());
+    let fill = "
+        WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500)
+        INSERT INTO memories (id, text, kind, source_uri, created_at)
+        SELECT 'filler' || i, 'common filler', 'fact', 'test://fill', '2026-01-01T00:00:00.000Z' FROM n";
+    s.db.execute(fill, []).unwrap();
+    assert!(is_unfamiliar(&s.db, "lantern").unwrap());
+    assert!(!is_unfamiliar(&s.db, "common filler lantern").unwrap());
+    assert!(!is_unfamiliar(&s.db, "!!!").unwrap());
+}
+
+#[test]
+fn context_gives_advice_only_for_an_unfamiliar_query() {
+    let mut s = sandbox();
+    remember(&mut s.db, "the harbor lighthouse lamp is green");
+    let mut advice = |input| context(&mut s.db, &args(input), TokenBudget::default()).unwrap().advice;
+    for query in FOREIGN_QUERIES {
+        assert_eq!(advice(json!({ "query": query })), Some(REPHRASE), "{query}");
+    }
+    assert_eq!(advice(json!({ "query": "lighthouse lamp" })), None);
+    assert_eq!(advice(json!({})), None);
 }
 
 #[test]
@@ -220,9 +249,9 @@ fn a_budget_keeps_the_best_hits_and_says_how_many_are_missing() {
         );
     }
     let input: RecallArgs = args(json!({ "query": "tidal gauge reading" }));
-    let all = memotide::recall::recall(&mut s.db, &input, TokenBudget::default()).unwrap();
+    let all = memotide::recall::recall(&mut s.db, &input, TokenBudget::default()).unwrap().hits;
     let small: TokenBudget = "300".parse().unwrap();
-    let some = memotide::recall::recall(&mut s.db, &input, small).unwrap();
+    let some = memotide::recall::recall(&mut s.db, &input, small).unwrap().hits;
     assert!(all.note().is_none() && some.note().is_some());
     assert_eq!(some.items.len() + some.omitted, all.items.len());
     assert_eq!(texts(&some.items), texts(&all.items)[..some.items.len()]);

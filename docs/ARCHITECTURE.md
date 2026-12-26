@@ -16,6 +16,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 | `src/settings.rs` | Stored settings and retention |
 | `src/import.rs`, `src/import/` | Reading other tools' exports |
 | `src/setup.rs`, `src/setup/` | Connecting MCP clients |
+| `src/update.rs` | Replacing the program with a newer release |
 | `src/db.rs`, `src/schema.sql` | Connection, schema and defaults |
 | `src/model.rs`, `src/input.rs` | Records and validated input types |
 
@@ -35,7 +36,9 @@ Status and fading are computed by the `records` and `vitality` views from stored
 
 Search uses SQLite FTS5 with BM25 ranking. Results end where the score drops clearly, so a precise question returns fewer of them than a broad one. BM25 is less reliable in a nearly empty database, where there is little text to weigh words against.
 
-Embeddings would find memories that share no words with the query, but they need a model at run time. The current version does without one.
+Embeddings would find memories that share no words with the query, but they need a model at run time. Since the agent is a language model already, the tool descriptions ask it to translate a question and add synonyms instead.
+
+If few words of a query occur in the memories, the result includes advice to rephrase it. Counting known words needs no word lists or language detection. In a larger database, a word has to occur in more memories to count, because stray words from other languages are more likely there.
 
 Each write adds a segment to the full-text index, which slows later searches. Segments are merged after an import and on the first use of a day.
 
@@ -46,6 +49,12 @@ Search results are lines of text instead of JSON, because field names repeated f
 ### Writes
 
 Changes to memories are synced to disk before they are confirmed. Usage is recorded at most once per memory and day and is not synced, since losing a day of it matters little.
+
+### Updates
+
+Since the program runs for as long as its clients, `update` uses `curl` and `tar` instead of adding libraries for TLS and archives. It only runs on request, so that memotide does not contact a server without the user knowing.
+
+A release may change the database format. For this reason, the new version is first started with a copy of the memories, and the current one stays in place if that fails.
 
 ### Borrowed from human memory
 

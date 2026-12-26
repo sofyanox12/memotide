@@ -10,6 +10,7 @@ use memotide::recall::RecallArgs;
 use memotide::settings::{self, Retention};
 use memotide::setup::clients::{Client, Folders};
 use memotide::setup::{self, Choices, Removal, Server};
+use memotide::update::{self, GitHub};
 use memotide::usage::expiring;
 use memotide::{Result, context, db, mcp, palette, recall, write};
 use rusqlite::Connection;
@@ -34,6 +35,15 @@ enum Command {
     Setup(SetupArgs),
     /// Disconnect memotide from the MCP clients. Memories are kept.
     Uninstall(UninstallArgs),
+    /// Replace this program with the latest release.
+    Update {
+        /// Install without asking.
+        #[arg(long)]
+        yes: bool,
+        /// Only show whether there is a newer version.
+        #[arg(long, visible_alias = "check")]
+        dry_run: bool,
+    },
     /// Serve the memory tools over stdio.
     Mcp,
     /// Print the memories matching a query as JSON.
@@ -161,14 +171,18 @@ fn run(cli: &Cli) -> Result<()> {
             let removal = Removal { db, purge: args.purge, yes: args.yes, dry_run: args.dry_run };
             setup::uninstall(&removal, &Folders::current()?)
         }
+        Command::Update { yes, dry_run } => {
+            let db = cli.db.clone().map_or_else(db::default_path, Ok)?;
+            update::run(&update::Options { db, yes: *yes, dry_run: *dry_run }, &GitHub)
+        }
         Command::Mcp => {
             let mut session = Session { db: open()?, budget: cli.max_tokens };
             mcp::serve(&mut session, stdin().lock(), stdout().lock())
         }
         Command::Recall { query } => {
-            let hits = recall::recall(&mut open()?, &recall_args(query)?, cli.max_tokens)?;
-            hits.note().iter().for_each(|note| eprintln!("{note}"));
-            print(&hits)
+            let found = recall::recall(&mut open()?, &recall_args(query)?, cli.max_tokens)?;
+            found.note().iter().for_each(|note| eprintln!("{note}"));
+            print(&found)
         }
         Command::Profile { context: session } => {
             let args = serde_json::from_value(serde_json::json!({ "context": session }))?;

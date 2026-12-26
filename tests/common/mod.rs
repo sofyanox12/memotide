@@ -9,6 +9,16 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+/// Asks for the color of a lighthouse lamp in several languages and scripts.
+pub const FOREIGN_QUERIES: [&str; 6] = [
+    "de qué color es la lámpara del faro",
+    "welche Farbe hat die Lampe am Leuchtturm",
+    "какого цвета лампа маяка",
+    "ما لون مصباح المنارة",
+    "灯台のランプは何色ですか",
+    "등대 램프는 무슨 색인가요",
+];
+
 pub struct Sandbox {
     pub dir: TempDir,
     pub db: Connection,
@@ -41,7 +51,7 @@ pub fn replace(db: &mut Connection, id: &str, text: &str) -> Receipt {
 }
 
 pub fn search(db: &mut Connection, input: Value) -> Vec<BriefHit> {
-    recall(db, &args(input), TokenBudget::default()).unwrap().items
+    recall(db, &args(input), TokenBudget::default()).unwrap().hits.items
 }
 
 pub fn texts(hits: &[BriefHit]) -> Vec<&str> {

@@ -9,7 +9,7 @@ use crate::db;
 use crate::error::Result;
 use crate::model::{Brief, Memory, QueryText};
 use crate::profile;
-use crate::recall::{Hit, Search, day, find_focused};
+use crate::recall::{Hit, Search, advice, day, find_focused};
 use crate::settings::{self, Settings};
 use crate::usage;
 
@@ -31,7 +31,9 @@ const CLAIMS: &str = "SELECT record FROM records WHERE key = ?1 AND retired_at I
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ContextArgs {
-    /// Omit at the start of a session to get the core profile.
+    /// 8 to 15 keywords in the language of the memories, English by default, including synonyms
+    /// that a memory may use instead of the user's words. Omit at the start of a session to get
+    /// the core profile.
     pub query: Option<QueryText>,
     /// What this session is about, such as project and task; favors related memories.
     pub context: Option<QueryText>,
@@ -59,6 +61,9 @@ pub struct Packet {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub excluded: BTreeMap<Exclusion, usize>,
     pub abstained: bool,
+    /// How to improve a query that shares few words with the memories.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub advice: Option<&'static str>,
 }
 
 pub fn context(db: &mut Connection, args: &ContextArgs, budget: TokenBudget) -> Result<Packet> {
@@ -84,8 +89,9 @@ pub fn context(db: &mut Connection, args: &ContextArgs, budget: TokenBudget) -> 
         }
     }
     // The profile is always shown, so showing it says nothing about use.
-    if args.query.is_some() {
+    if let Some(query) = &args.query {
         usage::record(db, &used, day(&as_of))?;
+        packet.advice = advice(db, query)?;
     }
     packet.abstained = packet.text.is_empty();
     Ok(packet)

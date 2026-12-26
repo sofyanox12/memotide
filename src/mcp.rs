@@ -9,10 +9,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::budget::{Fitted, TokenBudget};
+use crate::budget::TokenBudget;
 use crate::context::{ContextArgs, Packet, context};
 use crate::error::Result;
-use crate::recall::{BriefHit, InspectArgs, Inspection, RecallArgs, inspect, recall};
+use crate::recall::{InspectArgs, Inspection, RecallArgs, Recalled, inspect, recall};
 use crate::review::{Review, ReviewArgs, review};
 use crate::write::{CorrectArgs, Receipt, StoreArgs, correct, store};
 
@@ -67,14 +67,14 @@ impl Tool for RecallArgs {
     const DESCRIPTION: &'static str =
         "Search memories by keyword, best first, as lines of [id date kind score] text.";
     const EFFECT: Effect = Effect::Read;
-    type Output = Fitted<BriefHit>;
+    type Output = Recalled;
 
     fn run(&self, session: &mut Session) -> Result<Self::Output> {
         recall(&mut session.db, self, session.budget)
     }
 
     fn render(output: &Self::Output) -> serde_json::Result<String> {
-        Ok(output.to_string())
+        Ok(output.hits.to_string())
     }
 
     fn note(output: &Self::Output) -> Option<String> {

@@ -4,6 +4,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-26
+
+### Added
+
+- The `update` command, to look for the latest release and install it.
+- Advice to rephrase a query when few of its words occur in the memories.
+
+### Changed
+
+- Agents are asked for keywords with synonyms in the language of the memories, whichever language the user speaks.
+- `scoreDrop` is 0.6 instead of 0.7 in new databases, so searches return slightly more results. For an existing database, run `memotide config set scoreDrop 0.6`.
+
 ## [0.1.1] - 2026-12-26
 
 ### Added
@@ -22,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Import from JSON, JSONL, Markdown and plain text.
 - Guided setup and removal for MCP clients on Linux, macOS and Windows.
 
-[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/sofyanox12/memotide/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/sofyanox12/memotide/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sofyanox12/memotide/releases/tag/v0.1.0

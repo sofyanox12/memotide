@@ -36,7 +36,8 @@ memotide recall --query "release checklist"
 
 ## Limits
 
-- Search compares words, not meaning. It handles English word forms but not synonyms.
+- Because search compares words and not meaning, results depend on the keywords that the agent chooses.
+- Text without spaces between words, such as Japanese or Chinese, is hard to search.
 - Agents that share a database see the same memories.
 - The database is not encrypted. See [Security](SECURITY.md).
 
