@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Searches without `newest` are about as fast again as in 0.2.0.
+
 ## [0.2.1] - 2026-12-27
 
 ### Added

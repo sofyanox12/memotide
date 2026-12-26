@@ -28,18 +28,35 @@ const MEMORY_COUNT: &str = "SELECT count(*) FROM memories";
 const OCCURRENCES: &str =
     "SELECT count(*) FROM (SELECT 1 FROM memories_fts WHERE memories_fts MATCH ?1 LIMIT ?2)";
 
-const CANDIDATES: &str = "
+/// Matches of a search with `$column`, cut by `$cut` and then ordered by `$order`. Best and newest
+/// matches have a query each, because an order chosen by a parameter slows down every search.
+macro_rules! candidates {
+    ($column:literal, $cut:literal, $order:literal) => {
+        concat!(
+            "
 WITH hits AS MATERIALIZED (
-  SELECT m.seq, m.created_at, memories_fts.rank AS position
+  SELECT m.seq, memories_fts.rank AS position",
+            $column,
+            "
   FROM memories_fts JOIN memories m ON m.seq = memories_fts.rowid
   WHERE memories_fts MATCH ?1
     AND m.created_at <= ?2 AND (m.retired_at IS NULL OR m.retired_at > ?2)
     AND (?3 = '[]' OR m.kind IN (SELECT lower(value) FROM json_each(?3)))
     AND m.created_at >= ?4
-  ORDER BY position, m.seq DESC LIMIT iif(?5, -1, 50)
+  ",
+            $cut,
+            "
 )
 SELECT hits.seq, -hits.position, vitality.wear FROM hits JOIN vitality USING (seq)
-ORDER BY iif(?5, hits.created_at, NULL) DESC, iif(?5, NULL, hits.position), hits.seq DESC";
+ORDER BY ",
+            $order,
+            ", hits.seq DESC"
+        )
+    };
+}
+
+const BEST: &str = candidates!("", "ORDER BY position, m.seq DESC LIMIT 50", "hits.position");
+const NEWEST: &str = candidates!(", m.created_at", "", "hits.created_at DESC");
 
 // The unary plus keeps SQLite from running one full-text lookup per candidate.
 const CONTEXT_MATCHES: &str = "
@@ -260,8 +277,8 @@ fn rank(db: &Connection, search: &Search, settings: &Settings) -> Result<Vec<Can
 
 fn matches(db: &Connection, search: &Search, terms: &str, settings: &Settings) -> Result<Vec<Candidate>> {
     let kinds = serde_json::to_string(search.kinds)?;
-    let mut statement = db.prepare_cached(CANDIDATES)?;
-    let rows = statement.query_map((terms, search.as_of, kinds, search.since, search.newest), |row| {
+    let mut statement = db.prepare_cached(if search.newest { NEWEST } else { BEST })?;
+    let rows = statement.query_map((terms, search.as_of, kinds, search.since), |row| {
         let strength = usage::strength(row.get(2)?, settings);
         let faded = 1.0 - settings.fading_weight * (1.0 - strength);
         Ok(Candidate { seq: row.get(0)?, score: row.get::<_, f64>(1)? * faded, strength })
