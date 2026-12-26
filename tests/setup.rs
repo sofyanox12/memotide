@@ -168,3 +168,10 @@ fn without_a_terminal_setup_asks_for_flags_instead_of_waiting() {
     assert!(!output.status.success());
     assert!(String::from_utf8(output.stderr).unwrap().contains("--yes"));
 }
+
+#[test]
+fn piped_output_has_no_colors() {
+    let output = Command::new(env!("CARGO_BIN_EXE_memotide")).arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("Usage: memotide") && !help.contains('\u{1b}'));
+}

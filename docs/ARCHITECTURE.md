@@ -6,7 +6,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 
 | Path | Responsibility |
 |---|---|
-| `src/main.rs` | Command line |
+| `src/main.rs`, `src/palette.rs` | Command line and its colors |
 | `src/mcp.rs` | JSON-RPC and tool definitions |
 | `src/recall.rs` | Search and inspection |
 | `src/context.rs`, `src/profile.rs` | Text packets and the core profile |

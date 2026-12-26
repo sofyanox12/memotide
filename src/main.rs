@@ -11,12 +11,12 @@ use memotide::settings::{self, Retention};
 use memotide::setup::clients::{Client, Folders};
 use memotide::setup::{self, Choices, Server};
 use memotide::usage::expiring;
-use memotide::{Result, context, db, mcp, recall, write};
+use memotide::{Result, context, db, mcp, palette, recall, write};
 use rusqlite::Connection;
 use serde::Serialize;
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, before_help = palette::logo(), styles = palette::help())]
 struct Cli {
     /// Database file, created on first use [default: memory.sqlite in the user's data directory]
     #[arg(long, env = "MEMOTIDE_DB", global = true)]

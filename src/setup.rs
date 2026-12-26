@@ -8,10 +8,12 @@ use std::io::{BufRead, BufReader, IsTerminal, Write, stdin};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+use dialoguer::console::style;
 use serde_json::{Value, json};
 
 use crate::budget::TokenBudget;
 use crate::error::{Error, Result};
+use crate::palette::accent;
 use clients::{Client, Folders, Registrar};
 use files::Edit;
 
@@ -73,7 +75,7 @@ pub fn run(options: Options, folders: &Folders) -> Result<()> {
         println!("Nothing to change.");
         return Ok(());
     }
-    println!("\nThese changes will be made:");
+    println!("\n{}", accent("These changes will be made:"));
     for step in &steps {
         println!("  - {}", step.describe());
     }
@@ -147,11 +149,12 @@ impl Step {
             Self::Run(registrar) => registrar.run().map(|()| None),
             Self::Edit(edit) => edit.apply(),
         };
-        match &outcome {
-            Ok(None) => println!("done    {description}"),
-            Ok(Some(backup)) => println!("done    {description}\n        backup: {}", backup.display()),
-            Err(error) => println!("failed  {description}\n        {error}"),
-        }
+        let (label, detail) = match &outcome {
+            Ok(None) => (accent("done"), String::new()),
+            Ok(Some(backup)) => (accent("done"), format!("\n        backup: {}", backup.display())),
+            Err(error) => (style("failed").red().bold(), format!("\n        {error}")),
+        };
+        println!("{label:<6}  {description}{detail}");
         outcome.is_ok()
     }
 }

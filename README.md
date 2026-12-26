@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" alt="" width="96">
+
 # memotide
 
 A local memory for AI agents, served over the [Model Context Protocol](https://modelcontextprotocol.io) and stored in a single SQLite file.

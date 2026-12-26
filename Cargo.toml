@@ -11,7 +11,7 @@ keywords = ["mcp", "memory", "agents", "sqlite"]
 categories = ["command-line-utilities", "database"]
 
 [dependencies]
-clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "color", "derive", "env", "help", "usage", "error-context"] }
 dialoguer = { version = "0.12.1", default-features = false }
 dirs = "7.0.0"
 jsonc-parser = { version = "0.34.2", features = ["cst"] }
