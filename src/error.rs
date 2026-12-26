@@ -1,0 +1,30 @@
+use thiserror::Error;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Messages are returned to the agent as they are.
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("{0} is not a memotide database; pass another --db path")]
+    ForeignDatabase(String),
+    #[error("No user data directory was found; pass a --db path")]
+    NoDataDirectory,
+    #[error("No memory matches id \"{0}\"; use memory_recall to find the current id")]
+    NotFound(String),
+    #[error("Id \"{0}\" must be at least {min} characters", min = crate::model::SHORT_ID_LENGTH)]
+    IdTooShort(String),
+    #[error("Setting {0} does not exist or cannot be {1}; run `memotide config` for names and ranges")]
+    InvalidSetting(String, f64),
+    #[error("Id \"{0}\" is ambiguous; pass more characters")]
+    AmbiguousId(String),
+    #[error("Memory {0} is no longer active; use memory_recall to find its replacement")]
+    Inactive(String),
+    #[error("\"{0}\" is not a UTC timestamp such as 2026-01-31T08:00:00Z")]
+    InvalidTimestamp(String),
+    #[error(transparent)]
+    Database(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
