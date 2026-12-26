@@ -9,7 +9,7 @@ use memotide::mcp::Session;
 use memotide::recall::RecallArgs;
 use memotide::settings::{self, Retention};
 use memotide::setup::clients::{Client, Folders};
-use memotide::setup::{self, Choices, Server};
+use memotide::setup::{self, Choices, Removal, Server};
 use memotide::usage::expiring;
 use memotide::{Result, context, db, mcp, palette, recall, write};
 use rusqlite::Connection;
@@ -32,6 +32,8 @@ struct Cli {
 enum Command {
     /// Connect memotide to the MCP clients on this computer, step by step.
     Setup(SetupArgs),
+    /// Disconnect memotide from the MCP clients. Memories are kept.
+    Uninstall(UninstallArgs),
     /// Serve the memory tools over stdio.
     Mcp,
     /// Print the memories matching a query as JSON.
@@ -72,6 +74,19 @@ struct SetupArgs {
     /// Also add a note on using the memory to the clients' global instructions.
     #[arg(long)]
     instructions: bool,
+    /// Make the changes without asking.
+    #[arg(long)]
+    yes: bool,
+    /// Show the changes without making them.
+    #[arg(long)]
+    dry_run: bool,
+}
+
+#[derive(Args)]
+struct UninstallArgs {
+    /// Also delete all memories.
+    #[arg(long)]
+    purge: bool,
     /// Make the changes without asking.
     #[arg(long)]
     yes: bool,
@@ -133,6 +148,11 @@ fn run(cli: &Cli) -> Result<()> {
     let open = || db::open(&cli.db.clone().map_or_else(db::default_path, Ok)?);
     match &cli.command {
         Command::Setup(args) => set_up(cli, args),
+        Command::Uninstall(args) => {
+            let db = cli.db.clone().map_or_else(db::default_path, Ok)?;
+            let removal = Removal { db, purge: args.purge, yes: args.yes, dry_run: args.dry_run };
+            setup::uninstall(&removal, &Folders::current()?)
+        }
         Command::Mcp => {
             let mut session = Session { db: open()?, budget: cli.max_tokens };
             mcp::serve(&mut session, stdin().lock(), stdout().lock())

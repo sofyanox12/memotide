@@ -28,7 +28,7 @@ pub enum Error {
     #[error("{0} is not valid JSON: {1}")]
     BrokenJson(String, serde_json::Error),
     #[error(
-        "setup needs a terminal to ask questions; pass --yes to accept the defaults, or --dry-run to preview them"
+        "This command asks questions in a terminal; without one, pass --yes to accept the defaults or --dry-run to preview them"
     )]
     NotInteractive,
     #[error("{0} was not found on this computer")]

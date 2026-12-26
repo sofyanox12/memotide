@@ -42,6 +42,7 @@ These are the defaults. An active day is one on which the database was used. Usi
 | Command | Purpose |
 |---|---|
 | `setup` | Connect MCP clients |
+| `uninstall` | Disconnect MCP clients |
 | `mcp` | Run the server, as clients do |
 | `recall --query TEXT` | Search and print JSON |
 | `profile` | Print the core profile |

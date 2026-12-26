@@ -4,10 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use memotide::Error;
 use memotide::budget::TokenBudget;
 use memotide::setup::clients::{Client, Folders};
-use memotide::setup::{Choices, Server, Step, apply, check, plan};
+use memotide::setup::{Choices, Removal, Server, Step, apply, check, plan, plan_removal, uninstall};
+use memotide::{Error, db};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -174,4 +174,51 @@ fn piped_output_has_no_colors() {
     let output = Command::new(env!("CARGO_BIN_EXE_memotide")).arg("--help").output().unwrap();
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("Usage: memotide") && !help.contains('\u{1b}'));
+}
+
+#[test]
+fn uninstalling_restores_what_setup_changed() {
+    let c = computer();
+    let config = c.folders.home.join(".cursor/mcp.json");
+    let guide = c.folders.home.join(".gemini/GEMINI.md");
+    write(&config, "{\n  // mine\n  \"mcpServers\": { \"other\": { \"command\": \"x\" } }\n}\n");
+    write(&guide, "# Mine\n\nBe brief.\n");
+    let clients = [Client::Cursor, Client::GeminiCli, Client::Opencode];
+    let choices = Choices { instructions: true, ..choices(&clients) };
+    apply(plan(&choices, &c.folders).unwrap()).unwrap();
+    apply(plan_removal(&c.folders).unwrap()).unwrap();
+
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(text.contains("// mine") && text.contains("\"other\"") && !text.contains("memotide"), "{text}");
+    assert_eq!(fs::read_to_string(&guide).unwrap(), "# Mine\n\nBe brief.\n");
+    assert!(!c.folders.home.join(".config/opencode/AGENTS.md").exists());
+    assert!(plan_removal(&c.folders).unwrap().is_empty());
+}
+
+#[test]
+fn uninstalling_ignores_files_that_do_not_concern_it() {
+    let c = computer();
+    write(&c.folders.home.join(".cursor/mcp.json"), "not json at all");
+    assert!(plan_removal(&c.folders).unwrap().is_empty());
+}
+
+#[test]
+fn memories_are_deleted_only_when_asked_for() {
+    let c = computer();
+    let path = c.root.path().join("memory.sqlite");
+    let mut removal = Removal { db: path.clone(), purge: false, yes: true, dry_run: false };
+    drop(db::open(&path).unwrap());
+    uninstall(&removal, &c.folders).unwrap();
+    assert!(path.exists());
+    removal.purge = true;
+    removal.dry_run = true;
+    uninstall(&removal, &c.folders).unwrap();
+    assert!(path.exists());
+    removal.dry_run = false;
+    uninstall(&removal, &c.folders).unwrap();
+    assert!(!path.exists());
+
+    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE notes (x)").unwrap();
+    assert!(matches!(uninstall(&removal, &c.folders), Err(Error::ForeignDatabase(_))));
+    assert!(path.exists());
 }

@@ -9,7 +9,7 @@ use clap::ValueEnum;
 use jsonc_parser::cst::CstInputValue;
 use jsonc_parser::json;
 
-use super::files::set_entry;
+use super::files::{mentions, remove_entry, set_entry};
 use super::{Server, Step};
 use crate::error::{Error, Result};
 
@@ -38,12 +38,13 @@ pub struct Folders {
     pub programs: Vec<PathBuf>,
 }
 
-/// The client's own commands for removing an earlier entry and adding a new one.
+/// A change made by one of the client's own commands.
 #[derive(Debug)]
 pub struct Registrar {
     client: Client,
-    remove: Command,
-    add: Command,
+    /// Clears the way, and may fail when there is nothing to clear.
+    before: Option<Command>,
+    command: Command,
 }
 
 impl Folders {
@@ -81,13 +82,37 @@ impl Client {
 
     /// The change that connects this client, unless it is connected already.
     pub fn register(self, folders: &Folders, server: &Server) -> Result<Option<Step>> {
-        let (program, target): (_, &[&str]) = match self {
-            Self::ClaudeCode => ("claude", &["--scope", "user", NAME]),
-            Self::Codex => ("codex", &[NAME]),
-            _ => return self.register_in_file(folders, server),
+        let Some((name, target)) = self.own_commands() else {
+            return self.register_in_file(folders, server);
         };
-        let program = folders.program(program).ok_or_else(|| Error::ClientMissing(self.to_string()))?;
-        Ok(Some(Step::Run(Box::new(Registrar::new(self, &program, target, server)))))
+        let program = folders.program(name).ok_or_else(|| Error::ClientMissing(self.to_string()))?;
+        let mut add = mcp_command(&program, "add", target);
+        add.arg("--").arg(&server.program).args(server.arguments());
+        let remove = mcp_command(&program, "remove", target);
+        Ok(Some(Step::Run(Box::new(Registrar { client: self, before: Some(remove), command: add }))))
+    }
+
+    /// The change that disconnects this client, if it is connected.
+    pub fn unregister(self, folders: &Folders) -> Result<Option<Step>> {
+        let path = self.config_file(folders);
+        let Some((name, target)) = self.own_commands() else {
+            return Ok(remove_entry(&path, self.section(), NAME)?.map(Step::Edit));
+        };
+        if !mentions(&path, NAME)? {
+            return Ok(None);
+        }
+        let program = folders.program(name).unwrap_or_else(|| name.into());
+        let command = mcp_command(&program, "remove", target);
+        Ok(Some(Step::Run(Box::new(Registrar { client: self, before: None, command }))))
+    }
+
+    /// The program and arguments of clients that manage their entries themselves.
+    fn own_commands(self) -> Option<(&'static str, &'static [&'static str])> {
+        match self {
+            Self::ClaudeCode => Some(("claude", &["--scope", "user", NAME])),
+            Self::Codex => Some(("codex", &[NAME])),
+            _ => None,
+        }
     }
 
     fn register_in_file(self, folders: &Folders, server: &Server) -> Result<Option<Step>> {
@@ -164,32 +189,26 @@ impl Display for Client {
 }
 
 impl Registrar {
-    fn new(client: Client, program: &Path, target: &[&str], server: &Server) -> Self {
-        let command = |action: &str| {
-            let mut command = Command::new(program);
-            command.args(["mcp", action]).args(target);
-            command
-        };
-        let mut add = command("add");
-        add.arg("--").arg(&server.program).args(server.arguments());
-        Self { client, remove: command("remove"), add }
-    }
-
     pub fn describe(&self) -> String {
-        let parts = [self.add.get_program()].into_iter().chain(self.add.get_args());
+        let parts = [self.command.get_program()].into_iter().chain(self.command.get_args());
         let parts: Vec<_> = parts.map(OsStr::to_string_lossy).map(quote).collect();
         format!("{}: run {}", self.client, parts.join(" "))
     }
 
     pub fn run(mut self) -> Result<()> {
-        // Removing fails when nothing was registered yet, which is fine.
-        self.remove.output()?;
-        let output = self.add.output()?;
+        self.before.as_mut().map(Command::output).transpose()?;
+        let output = self.command.output()?;
         if output.status.success() {
             return Ok(());
         }
         Err(Error::ClientRefused(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
     }
+}
+
+fn mcp_command(program: &Path, action: &str, target: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    command.args(["mcp", action]).args(target);
+    command
 }
 
 fn quote(part: Cow<str>) -> String {

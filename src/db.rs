@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{Connection, Params, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, Params, Transaction, TransactionBehavior};
 
 use crate::error::{Error, Result};
 use crate::model::{Memory, SHORT_ID_LENGTH};
@@ -48,6 +48,30 @@ pub fn open(path: &Path) -> Result<Connection> {
     tx.commit()?;
     db.execute_batch(CONNECTION_SETTINGS)?;
     Ok(db)
+}
+
+/// Refuses files that are not memotide databases.
+pub fn require_own(path: &Path) -> Result<()> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let application_id: i32 = db.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    if application_id == APPLICATION_ID {
+        return Ok(());
+    }
+    Err(Error::ForeignDatabase(path.display().to_string()))
+}
+
+/// Deletes a database together with the files that `SQLite` keeps beside it.
+pub fn delete(path: &Path) -> Result<()> {
+    require_own(path)?;
+    fs::remove_file(path)?;
+    for suffix in ["-wal", "-shm"] {
+        let mut side = path.as_os_str().to_owned();
+        side.push(suffix);
+        if Path::new(&side).exists() {
+            fs::remove_file(side)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn backup(db: &Connection, target: &Path) -> Result<()> {

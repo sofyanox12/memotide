@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use dialoguer::{Confirm, Input, MultiSelect, Select};
 
 use super::Choices;
@@ -55,9 +57,16 @@ pub fn ask(mut choices: Choices, folders: &Folders) -> Result<Choices> {
     Ok(choices)
 }
 
-pub fn confirm() -> Result<bool> {
+/// Deleting memories cannot be undone, so the safe answer is the default.
+pub fn ask_to_purge(db: &Path) -> Result<bool> {
+    println!("{}\n\n{}", logo(), accent("Uninstall"));
+    let question = format!("Also delete your memories in {}?", db.display());
+    Ok(Confirm::with_theme(&prompts()).with_prompt(question).default(false).interact()?)
+}
+
+pub fn confirm(default: bool) -> Result<bool> {
     println!();
-    Ok(Confirm::with_theme(&prompts()).with_prompt("Make these changes?").default(true).interact()?)
+    Ok(Confirm::with_theme(&prompts()).with_prompt("Make these changes?").default(default).interact()?)
 }
 
 fn title(step: usize, name: &str) {

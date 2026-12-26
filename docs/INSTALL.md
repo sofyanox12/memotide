@@ -65,7 +65,14 @@ You may also want to add [these instructions](../src/setup/instructions.md) to t
 
 To update, run the install command again with the new source. Your memories are kept.
 
-To remove memotide, delete its entry from your clients and the section between the `memotide` markers from your instruction files, then run `cargo uninstall memotide`. Your memories stay in the [database file](USAGE.md#options) until you delete it.
+To remove memotide, disconnect it from your clients first and then remove the program:
+
+```bash
+memotide uninstall
+cargo uninstall memotide
+```
+
+The first command takes out the entries and instructions that `setup` added, after showing them to you. It keeps your memories unless you choose to delete them or pass `--purge`, which cannot be undone. Entries that you added to other clients by hand, databases at other locations and the backups of edited files are left for you to delete.
 
 ## Troubleshooting
 

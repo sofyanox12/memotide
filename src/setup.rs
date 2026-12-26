@@ -1,4 +1,4 @@
-//! Registers this program with the MCP clients on the user's computer.
+//! Registers this program with the MCP clients on the user's computer, and undoes it.
 
 pub mod clients;
 pub mod files;
@@ -8,10 +8,12 @@ use std::io::{BufRead, BufReader, IsTerminal, Write, stdin};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+use clap::ValueEnum;
 use dialoguer::console::style;
 use serde_json::{Value, json};
 
 use crate::budget::TokenBudget;
+use crate::db;
 use crate::error::{Error, Result};
 use crate::palette::accent;
 use clients::{Client, Folders, Registrar};
@@ -47,6 +49,8 @@ pub struct Options {
 pub enum Step {
     Run(Box<Registrar>),
     Edit(Edit),
+    /// Deletes a database.
+    Purge(PathBuf),
 }
 
 impl Server {
@@ -64,27 +68,82 @@ impl Server {
     }
 }
 
+pub struct Removal {
+    pub db: PathBuf,
+    /// Also delete the memories.
+    pub purge: bool,
+    pub yes: bool,
+    pub dry_run: bool,
+}
+
 pub fn run(options: Options, folders: &Folders) -> Result<()> {
-    let ask = !options.yes && !options.dry_run;
-    if ask && !stdin().is_terminal() {
-        return Err(Error::NotInteractive);
-    }
+    let ask = may_ask(options.yes, options.dry_run)?;
     let choices = if ask { wizard::ask(options.choices, folders)? } else { options.choices };
     let steps = plan(&choices, folders)?;
-    if steps.is_empty() {
-        println!("Nothing to change.");
-        return Ok(());
-    }
-    println!("\n{}", accent("These changes will be made:"));
-    for step in &steps {
-        println!("  - {}", step.describe());
-    }
-    if options.dry_run || (ask && !wizard::confirm()?) {
-        println!("\nNothing was changed.");
+    if !accepted(&steps, options.dry_run, || Ok(!ask || wizard::confirm(true)?))? {
         return Ok(());
     }
     check(&choices.server)?;
     apply(steps)
+}
+
+/// Undoes what `run` did. Memories are kept unless their deletion is asked for.
+pub fn uninstall(removal: &Removal, folders: &Folders) -> Result<()> {
+    let ask = may_ask(removal.yes, removal.dry_run)?;
+    let purge = removal.purge || (ask && removal.db.exists() && wizard::ask_to_purge(&removal.db)?);
+    let mut steps = plan_removal(folders)?;
+    if purge && removal.db.exists() {
+        db::require_own(&removal.db)?;
+        steps.push(Step::Purge(removal.db.clone()));
+    }
+    let nothing_left = steps.is_empty();
+    let accepted = accepted(&steps, removal.dry_run, || Ok(!ask || wizard::confirm(!purge)?))?;
+    if accepted {
+        apply(steps)?;
+    }
+    if accepted || nothing_left {
+        println!("To remove the program itself, run: cargo uninstall {}", env!("CARGO_PKG_NAME"));
+    }
+    if !purge && removal.db.exists() {
+        println!("Your memories stay in {}", removal.db.display());
+    }
+    Ok(())
+}
+
+fn may_ask(yes: bool, dry_run: bool) -> Result<bool> {
+    let ask = !yes && !dry_run;
+    if ask && !stdin().is_terminal() {
+        return Err(Error::NotInteractive);
+    }
+    Ok(ask)
+}
+
+/// Shows the changes and returns whether to make them.
+fn accepted(steps: &[Step], dry_run: bool, confirm: impl FnOnce() -> Result<bool>) -> Result<bool> {
+    if steps.is_empty() {
+        println!("Nothing to change.");
+        return Ok(false);
+    }
+    println!("\n{}", accent("These changes will be made:"));
+    for step in steps {
+        println!("  - {}", step.describe());
+    }
+    let accepted = !dry_run && confirm()?;
+    if !accepted {
+        println!("\nNothing was changed.");
+    }
+    Ok(accepted)
+}
+
+/// Finds every entry and note that `plan` may have added, in all clients.
+pub fn plan_removal(folders: &Folders) -> Result<Vec<Step>> {
+    let mut steps = Vec::new();
+    for client in Client::value_variants() {
+        steps.extend(client.unregister(folders)?);
+        let guide = client.instructions(folders).map(|path| files::remove_section(&path)).transpose()?;
+        steps.extend(guide.flatten().map(Step::Edit));
+    }
+    Ok(steps)
 }
 
 /// Works out every change without making any.
@@ -107,7 +166,7 @@ pub fn apply(steps: Vec<Step>) -> Result<()> {
     if failures > 0 {
         return Err(Error::SetupIncomplete(failures));
     }
-    println!("\nRestart the clients to load the memory tools.");
+    println!("\nRestart the clients for this to take effect.");
     Ok(())
 }
 
@@ -139,6 +198,7 @@ impl Step {
         match self {
             Self::Run(registrar) => registrar.describe(),
             Self::Edit(edit) => edit.describe(),
+            Self::Purge(path) => format!("delete all memories in {}", path.display()),
         }
     }
 
@@ -148,6 +208,7 @@ impl Step {
         let outcome = match self {
             Self::Run(registrar) => registrar.run().map(|()| None),
             Self::Edit(edit) => edit.apply(),
+            Self::Purge(path) => db::delete(&path).map(|()| None),
         };
         let (label, detail) = match &outcome {
             Ok(None) => (accent("done"), String::new()),
