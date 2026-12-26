@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::budget::{TokenBudget, estimate_tokens};
 use crate::db;
 use crate::error::Result;
-use crate::model::{Brief, Memory, QueryText};
+use crate::model::{Brief, Memory, QueryText, origin};
 use crate::profile;
 use crate::recall::{Hit, Search, advice, day, find_focused};
 use crate::settings::{self, Settings};
@@ -158,6 +158,6 @@ impl Packet {
 }
 
 fn render(brief: &Brief) -> String {
-    let Brief { id, text, date, .. } = brief;
-    format!("[{id} {date}] {text}\n")
+    let Brief { id, text, date, device, .. } = brief;
+    format!("[{id} {date}{}] {text}\n", origin(device.as_deref()))
 }

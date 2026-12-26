@@ -9,7 +9,7 @@ use crate::budget::{Fitted, TokenBudget, fit};
 use crate::db;
 use crate::error::Result;
 use crate::input::{Count, Text};
-use crate::model::{Brief, IdText, KindText, Memory, QueryText};
+use crate::model::{Brief, IdText, KindText, Memory, QueryText, origin};
 use crate::settings::{self, Settings};
 use crate::usage;
 
@@ -280,8 +280,8 @@ impl Recalled {
 
 impl Display for BriefHit {
     fn fmt(&self, formatter: &mut Formatter) -> fmt::Result {
-        let Self { memory: Brief { id, date, kind, text, .. }, score } = self;
-        write!(formatter, "[{id} {date} {kind} {score}] {text}")
+        let Self { memory: Brief { id, date, kind, text, device, .. }, score } = self;
+        write!(formatter, "[{id} {date} {kind} {score}{}] {text}", origin(device.as_deref()))
     }
 }
 

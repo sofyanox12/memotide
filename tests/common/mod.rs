@@ -42,12 +42,12 @@ pub fn remember(db: &mut Connection, text: &str) -> Receipt {
 pub fn remember_with(db: &mut Connection, text: &str, extra: &Value) -> Receipt {
     let mut input = json!({ "text": text, "source": { "uri": "test://case" } });
     input.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-    store(db, &args(input)).unwrap()
+    store(db, &args(input), None).unwrap()
 }
 
 pub fn replace(db: &mut Connection, id: &str, text: &str) -> Receipt {
     let input = json!({ "id": id, "text": text, "reason": "changed", "source": { "uri": "test://fix" } });
-    correct(db, &args(input)).unwrap()
+    correct(db, &args(input), None).unwrap()
 }
 
 pub fn search(db: &mut Connection, input: Value) -> Vec<BriefHit> {

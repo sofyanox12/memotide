@@ -23,6 +23,14 @@ pub enum Error {
     Inactive(String),
     #[error("\"{0}\" is not a UTC timestamp such as 2026-01-31T08:00:00Z")]
     InvalidTimestamp(String),
+    #[error("\"{0}\" is not a valid id; use up to 32 lowercase letters, digits, - and _")]
+    InvalidId(String),
+    #[error("\"{0}\" is not a valid device name; use up to 64 characters without brackets")]
+    InvalidDeviceName(String),
+    #[error("Another device is already named \"{0}\"")]
+    DeviceNameTaken(String),
+    #[error("There is no device \"{0}\"; run `memotide devices` to list them")]
+    UnknownDevice(String),
     #[error("{0} is not JSON, JSONL, Markdown or plain text; export it to one of those first")]
     UnsupportedFile(String),
     #[error("{0} is not valid JSON: {1}")]

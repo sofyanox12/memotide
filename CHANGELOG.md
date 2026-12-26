@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The `--device` option, to record where memories are stored from, and `devices` to rename a device or assign earlier memories to it.
+
+### Changed
+
+- The database format is now 2. Existing databases are migrated when they are first opened, after a copy is saved beside them. Version 0.1.2 and earlier cannot open a migrated database.
+
 ## [0.1.2] - 2026-12-26
 
 ### Added

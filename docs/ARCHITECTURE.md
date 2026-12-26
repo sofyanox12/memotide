@@ -8,6 +8,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 |---|---|
 | `src/main.rs`, `src/palette.rs` | Command line and its colors |
 | `src/mcp.rs` | JSON-RPC and tool definitions |
+| `src/devices.rs` | Devices that memories come from |
 | `src/recall.rs` | Search and inspection |
 | `src/context.rs`, `src/profile.rs` | Text packets and the core profile |
 | `src/write.rs`, `src/review.rs` | Store, correct, merge, forget and classify |
@@ -17,7 +18,8 @@ memotide is a single process that answers one request at a time over stdio. Seve
 | `src/import.rs`, `src/import/` | Reading other tools' exports |
 | `src/setup.rs`, `src/setup/` | Connecting MCP clients |
 | `src/update.rs` | Replacing the program with a newer release |
-| `src/db.rs`, `src/schema.sql` | Connection, schema and defaults |
+| `src/db.rs`, `src/schema.sql`, `src/views.sql` | Connection, schema and defaults |
+| `src/migrations/` | Steps from one database format to the next |
 | `src/model.rs`, `src/input.rs` | Records and validated input types |
 
 ## Principles
@@ -49,6 +51,16 @@ Search results are lines of text instead of JSON, because field names repeated f
 ### Writes
 
 Changes to memories are synced to disk before they are confirmed. Usage is recorded at most once per memory and day and is not synced, since losing a day of it matters little.
+
+### Devices
+
+A device is recorded as the origin of a memory and is not used to filter or rank. Where something was learned says little about where it applies, and leaving memories out would defeat the purpose of sharing them. The agent sees the name of the device and can judge for itself. The name is kept out of the search index, so naming devices does not change any score.
+
+The device comes from whoever starts the server and is not an argument of the tools, because an agent could get it wrong.
+
+### Formats
+
+A new database is created in the first format and then migrated like an existing one, so both end up with the same schema. The views are created again after a migration instead of being changed by it.
 
 ### Updates
 

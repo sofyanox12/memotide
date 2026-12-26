@@ -30,7 +30,7 @@ fn computer() -> Computer {
 
 fn server() -> Server {
     let program = PathBuf::from(env!("CARGO_BIN_EXE_memotide"));
-    Server { program, db: None, max_tokens: TokenBudget::default() }
+    Server { program, db: None, max_tokens: TokenBudget::default(), device: None }
 }
 
 fn choices(clients: &[Client]) -> Choices {
@@ -306,4 +306,11 @@ fn a_memory_stays_on_if_memotide_could_not_be_connected() {
     let steps = plan(&choices, &c.folders).unwrap();
     assert!(matches!(apply(steps), Err(Error::SetupIncomplete(2))));
     assert!(!c.folders.home.join(".claude/settings.json").exists());
+}
+
+#[test]
+fn clients_are_told_which_device_they_run_on() {
+    let named = Server { device: Some("laptop".parse().unwrap()), ..server() };
+    assert_eq!(named.arguments(), ["--device", "laptop", "mcp"]);
+    assert_eq!(server().arguments(), ["mcp"]);
 }

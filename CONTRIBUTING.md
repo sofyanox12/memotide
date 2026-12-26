@@ -38,7 +38,7 @@ memotide follows [Semantic Versioning](https://semver.org/). These parts count a
 - the database format
 - the lowest supported Rust version
 
-The Rust library exists for the program and its tests, and may change in any release.
+The Rust library exists for the program, its tests and related projects. It may change in any release, so projects that use it should require an exact version.
 
 Before 1.0, an incompatible change raises the minor version and any other change the patch version. From 1.0 on, incompatible changes raise the major version, additions the minor version and fixes the patch version.
 

@@ -27,6 +27,8 @@ pub struct ImportOptions<'a> {
     pub path: &'a Path,
     /// The situation that all of the memories come from, such as a project.
     pub context: Option<&'a str>,
+    /// Id of the device that they are imported from.
+    pub device: Option<&'a str>,
     /// Extra JSON field to read memory text from, tried before the built-in names.
     pub text_field: Option<&'a str>,
     /// Kind to give every memory instead of the one stated by the source.
@@ -37,7 +39,14 @@ pub struct ImportOptions<'a> {
 
 impl Default for ImportOptions<'_> {
     fn default() -> Self {
-        Self { path: Path::new("."), context: None, text_field: None, kind: None, dry_run: false }
+        Self {
+            path: Path::new("."),
+            context: None,
+            device: None,
+            text_field: None,
+            kind: None,
+            dry_run: false,
+        }
     }
 }
 
@@ -161,7 +170,7 @@ fn save(db: &Connection, entries: Vec<Entry>, options: &ImportOptions) -> Result
     let length = settings::load(db)?.text_length;
     let mut sample = Vec::new();
     for entry in &fresh {
-        let id = insert(db, &draft(entry, options.context), entry.created_at.as_ref().unwrap_or(&now))?;
+        let id = insert(db, &draft(entry, options), entry.created_at.as_ref().unwrap_or(&now))?;
         if sample.len() < SAMPLE_SIZE {
             sample.push(Brief::new(&db::find(db, &id)?, length));
         }
@@ -200,7 +209,7 @@ fn parse_date(db: &Connection, value: Option<&str>) -> Result<Option<String>> {
     value.map_or(Ok(None), |value| db::timestamp(db, value))
 }
 
-fn draft<'a>(entry: &'a Entry, context: Option<&'a str>) -> Draft<'a> {
+fn draft<'a>(entry: &'a Entry, options: &ImportOptions<'a>) -> Draft<'a> {
     let mut metadata = Map::new();
     if !entry.tags.is_empty() {
         metadata.insert("tags".into(), json!(entry.tags));
@@ -213,7 +222,8 @@ fn draft<'a>(entry: &'a Entry, context: Option<&'a str>) -> Draft<'a> {
         dependencies: Vec::new(),
         metadata,
         supersedes: None,
-        context,
+        context: options.context,
+        device: options.device,
     }
 }
 

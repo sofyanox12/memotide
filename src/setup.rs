@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::budget::TokenBudget;
 use crate::db;
+use crate::devices::Id;
 use crate::error::{Error, Result};
 use crate::palette::accent;
 use builtin::{BuiltIn, Replacement};
@@ -30,6 +31,7 @@ pub struct Server {
     pub program: PathBuf,
     pub db: Option<PathBuf>,
     pub max_tokens: TokenBudget,
+    pub device: Option<Id>,
 }
 
 #[derive(Clone, Debug)]
@@ -68,6 +70,9 @@ impl Server {
         }
         if self.max_tokens != TokenBudget::default() {
             arguments.extend(["--max-tokens".to_owned(), self.max_tokens.to_string()]);
+        }
+        if let Some(device) = &self.device {
+            arguments.extend(["--device".to_owned(), device.to_string()]);
         }
         arguments.push("mcp".to_owned());
         arguments
