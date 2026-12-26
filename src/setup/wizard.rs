@@ -2,8 +2,8 @@ use std::path::Path;
 
 use dialoguer::{Confirm, Input, MultiSelect, Select};
 
-use super::Choices;
 use super::clients::{Client, Folders};
+use super::{Choices, conflicts};
 use crate::db;
 use crate::error::Result;
 use crate::palette::{accent, logo, prompts};
@@ -32,6 +32,8 @@ pub fn ask(mut choices: Choices, folders: &Folders) -> Result<Choices> {
         choices.clients = picked.into_iter().map(|index| known[index]).collect();
     }
 
+    choices.replace = ask_to_replace(&choices, folders)?;
+
     title(2, "Database");
     let default = db::default_path()?;
     let current = choices.server.db.clone().unwrap_or_else(|| default.clone());
@@ -55,6 +57,24 @@ pub fn ask(mut choices: Choices, folders: &Folders) -> Result<Choices> {
         Select::with_theme(&theme).items(answers).default(usize::from(!choices.instructions)).interact()?;
     choices.instructions = picked == 0;
     Ok(choices)
+}
+
+/// Neither answer is a default, since both change how an agent remembers.
+fn ask_to_replace(choices: &Choices, folders: &Folders) -> Result<Vec<Client>> {
+    let everything = Choices { replace: Vec::new(), ..choices.clone() };
+    let mut replaced = Vec::new();
+    for found in conflicts(&everything, folders)? {
+        println!("\n{} {found}, so agents may save to either.", accent("Note:"));
+        if found.count > 0 {
+            println!("Its notes ({}) would be copied to memotide. The originals are kept.", found.count);
+        } else {
+            println!("What it holds would be kept, but not copied.");
+        }
+        let question = format!("Turn it off and use memotide in {} instead?", found.client);
+        let answer = Confirm::with_theme(&prompts()).with_prompt(question).interact()?;
+        replaced.extend(answer.then_some(found.client));
+    }
+    Ok(replaced)
 }
 
 /// Deleting memories cannot be undone, so the safe answer is the default.

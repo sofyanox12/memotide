@@ -1,9 +1,11 @@
 //! Registers this program with the MCP clients on the user's computer, and undoes it.
 
+pub mod builtin;
 pub mod clients;
 pub mod files;
 mod wizard;
 
+use std::env;
 use std::io::{BufRead, BufReader, IsTerminal, Write, stdin};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -16,6 +18,7 @@ use crate::budget::TokenBudget;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::palette::accent;
+use builtin::{BuiltIn, Replacement};
 use clients::{Client, Folders, Registrar};
 use files::Edit;
 
@@ -33,6 +36,8 @@ pub struct Server {
 pub struct Choices {
     pub server: Server,
     pub clients: Vec<Client>,
+    /// Clients whose own memory memotide replaces.
+    pub replace: Vec<Client>,
     /// Whether to add a note on using the memory to the clients' global instructions.
     pub instructions: bool,
 }
@@ -49,6 +54,7 @@ pub struct Options {
 pub enum Step {
     Run(Box<Registrar>),
     Edit(Edit),
+    Replace(Box<Replacement>),
     /// Deletes a database.
     Purge(PathBuf),
 }
@@ -80,6 +86,10 @@ pub fn run(options: Options, folders: &Folders) -> Result<()> {
     let ask = may_ask(options.yes, options.dry_run)?;
     let choices = if ask { wizard::ask(options.choices, folders)? } else { options.choices };
     let steps = plan(&choices, folders)?;
+    for conflict in conflicts(&choices, folders)? {
+        println!("\n{} {conflict}, so agents may save to either.", accent("Note:"));
+        println!("Use --replace-memory to let memotide take over.");
+    }
     if !accepted(&steps, options.dry_run, || Ok(!ask || wizard::confirm(true)?))? {
         return Ok(());
     }
@@ -102,7 +112,10 @@ pub fn uninstall(removal: &Removal, folders: &Folders) -> Result<()> {
         apply(steps)?;
     }
     if accepted || nothing_left {
-        println!("To remove the program itself, run: cargo uninstall {}", env!("CARGO_PKG_NAME"));
+        println!("The program itself can now be removed: {}", env::current_exe()?.display());
+    }
+    for hint in builtin::turned_off(folders)? {
+        println!("{hint}");
     }
     if !purge && removal.db.exists() {
         println!("Your memories stay in {}", removal.db.display());
@@ -155,14 +168,32 @@ pub fn plan(choices: &Choices, folders: &Folders) -> Result<Vec<Step>> {
         let edit = guide.map(|path| files::set_section(&path, INSTRUCTIONS)).transpose()?;
         steps.extend(edit.flatten().map(Step::Edit));
     }
+    // Last, because they rely on memotide being connected.
+    for client in choices.clients.iter().filter(|client| choices.replace.contains(client)) {
+        let found = BuiltIn::find(*client, folders)?;
+        let replacement = found.map(|found| found.replace(folders, &choices.server)).transpose()?;
+        steps.extend(replacement.map(|replacement| Step::Replace(Box::new(replacement))));
+    }
     Ok(steps)
 }
 
-/// Makes the changes. One that fails does not keep the others from being made.
+/// The clients' own memories that stay on beside memotide.
+pub fn conflicts(choices: &Choices, folders: &Folders) -> Result<Vec<BuiltIn>> {
+    let kept = choices.clients.iter().filter(|client| !choices.replace.contains(client));
+    let found = kept.map(|client| BuiltIn::find(*client, folders)).collect::<Result<Vec<_>>>()?;
+    Ok(found.into_iter().flatten().collect())
+}
+
+/// Makes the changes. One that fails does not keep the others from being made, except that a
+/// client's own memory is only replaced once everything before it has worked.
 pub fn apply(steps: Vec<Step>) -> Result<()> {
     println!();
-    let outcomes: Vec<bool> = steps.into_iter().map(Step::report).collect();
-    let failures = outcomes.iter().filter(|done| !**done).count();
+    let mut failures = 0;
+    for step in steps {
+        let skipped = failures > 0 && matches!(step, Step::Replace(_));
+        let done = if skipped { step.report_skipped() } else { step.report() };
+        failures += usize::from(!done);
+    }
     if failures > 0 {
         return Err(Error::SetupIncomplete(failures));
     }
@@ -198,8 +229,14 @@ impl Step {
         match self {
             Self::Run(registrar) => registrar.describe(),
             Self::Edit(edit) => edit.describe(),
+            Self::Replace(replacement) => replacement.describe(),
             Self::Purge(path) => format!("delete all memories in {}", path.display()),
         }
+    }
+
+    fn report_skipped(&self) -> bool {
+        println!("{} {}", style("skipped").red().bold(), self.describe());
+        false
     }
 
     /// Makes the change, prints how it went and returns whether it succeeded.
@@ -208,6 +245,7 @@ impl Step {
         let outcome = match self {
             Self::Run(registrar) => registrar.run().map(|()| None),
             Self::Edit(edit) => edit.apply(),
+            Self::Replace(replacement) => replacement.run(),
             Self::Purge(path) => db::delete(&path).map(|()| None),
         };
         let (label, detail) = match &outcome {

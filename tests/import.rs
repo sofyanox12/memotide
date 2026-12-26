@@ -11,7 +11,7 @@ use serde_json::json;
 fn try_load(s: &mut Sandbox, name: &str, content: &str) -> Result<ImportReport> {
     let path = s.dir.path().join(name);
     fs::write(&path, content).unwrap();
-    import(&mut s.db, &ImportOptions { path: &path, text_field: None, kind: None, dry_run: false })
+    import(&mut s.db, &ImportOptions { path: &path, ..ImportOptions::default() })
 }
 
 fn load(s: &mut Sandbox, name: &str, content: &str) -> ImportReport {
@@ -108,8 +108,7 @@ fn markdown_topics_and_lists_are_read_and_indexes_skipped() {
     fs::write(folder.join("image.png"), [0xff, 0xd8]).unwrap();
     let list = "# Garden\n\n```\n[2026-05-06] - kelp rope\n[unknown] - lilac bush\n  spans two lines\n```\n\nmoss path\n";
     fs::write(s.dir.path().join("notes/list.md"), list).unwrap();
-    let options =
-        ImportOptions { path: &s.dir.path().join("notes"), text_field: None, kind: None, dry_run: false };
+    let options = ImportOptions { path: &s.dir.path().join("notes"), ..ImportOptions::default() };
     assert_eq!(import(&mut s.db, &options).unwrap().imported, 4);
 
     let jade = only(&mut s, "jade");
@@ -128,7 +127,8 @@ fn a_dry_run_reports_without_saving() {
     let mut s = sandbox();
     let path = s.dir.path().join("a.json");
     fs::write(&path, r#"[{"rule":"nickel coin"}]"#).unwrap();
-    let mut options = ImportOptions { path: &path, text_field: Some("rule"), kind: None, dry_run: true };
+    let mut options =
+        ImportOptions { path: &path, text_field: Some("rule"), dry_run: true, ..ImportOptions::default() };
     let preview = import(&mut s.db, &options).unwrap();
     assert_eq!((preview.imported, preview.sample[0].text.as_str()), (1, "nickel coin"));
     assert!(search(&mut s.db, json!({ "query": "nickel" })).is_empty());
@@ -159,7 +159,7 @@ fn kinds_come_from_the_source_or_the_person_importing() {
     assert_eq!(only(&mut s, "mustard").kind, UNCLASSIFIED);
     let path = s.dir.path().join("b.json");
     fs::write(&path, r#"[{"text":"oars need oil","type":"Logistics"}]"#).unwrap();
-    let options = ImportOptions { path: &path, text_field: None, kind: Some("preference"), dry_run: false };
+    let options = ImportOptions { path: &path, kind: Some("preference"), ..ImportOptions::default() };
     import(&mut s.db, &options).unwrap();
     assert_eq!(only(&mut s, "oars").kind, "preference");
 }

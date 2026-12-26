@@ -9,7 +9,7 @@ use clap::ValueEnum;
 use jsonc_parser::cst::CstInputValue;
 use jsonc_parser::json;
 
-use super::files::{mentions, remove_entry, set_entry};
+use super::files::{mentions, remove_entry, set_value};
 use super::{Server, Step};
 use crate::error::{Error, Result};
 
@@ -56,7 +56,7 @@ impl Folders {
         })
     }
 
-    fn program(&self, name: &str) -> Option<PathBuf> {
+    pub fn program(&self, name: &str) -> Option<PathBuf> {
         let candidates = self.programs.iter().flat_map(|folder| {
             PROGRAM_EXTENSIONS.map(|extension| folder.join(name).with_extension(extension))
         });
@@ -116,7 +116,7 @@ impl Client {
     }
 
     fn register_in_file(self, folders: &Folders, server: &Server) -> Result<Option<Step>> {
-        let edit = set_entry(&self.config_file(folders), self.section(), NAME, self.entry(server))?;
+        let edit = set_value(&self.config_file(folders), &[self.section()], NAME, self.entry(server))?;
         Ok(edit.map(Step::Edit))
     }
 
@@ -197,12 +197,16 @@ impl Registrar {
 
     pub fn run(mut self) -> Result<()> {
         self.before.as_mut().map(Command::output).transpose()?;
-        let output = self.command.output()?;
-        if output.status.success() {
-            return Ok(());
-        }
-        Err(Error::ClientRefused(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
+        run(&mut self.command)
     }
+}
+
+pub fn run(command: &mut Command) -> Result<()> {
+    let output = command.output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::ClientRefused(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
 }
 
 fn mcp_command(program: &Path, action: &str, target: &[&str]) -> Command {
