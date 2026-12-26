@@ -1,8 +1,13 @@
 //! Local memory for AI agents.
 
+pub mod budget;
 pub mod db;
 pub mod error;
 pub mod input;
 pub mod model;
+pub mod recall;
+pub mod settings;
+pub mod usage;
+pub mod write;
 
 pub use error::{Error, Result};

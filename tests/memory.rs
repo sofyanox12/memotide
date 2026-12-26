@@ -1,4 +1,167 @@
-use memotide::{Error, db};
+mod common;
+
+use common::{args, remember, remember_with, replace, sandbox, search, texts};
+use memotide::Error;
+use memotide::budget::{TokenBudget, estimate_tokens};
+use memotide::db;
+use memotide::model::{SHORT_ID_LENGTH, Status, short_id};
+use memotide::recall::{Inspection, RecallArgs, inspect};
+use memotide::settings;
+use memotide::write::{CorrectArgs, Outcome, StoreArgs, correct, forget, store};
+use serde_json::json;
+
+#[test]
+fn recall_matches_other_word_forms_and_ignores_query_syntax() {
+    let mut s = sandbox();
+    remember(&mut s.db, "Preferred correction style for commits");
+    remember(&mut s.db, "Unrelated kitchen recipe");
+    let hits = search(&mut s.db, json!({ "query": "\"corrected\" AND (commit* NEAR" }));
+    assert_eq!(texts(&hits), ["Preferred correction style for commits"]);
+    assert!(search(&mut s.db, json!({ "query": "!!! ***" })).is_empty());
+}
+
+#[test]
+fn recall_drops_hits_far_below_the_best_one() {
+    let mut s = sandbox();
+    remember(&mut s.db, "quartz lantern winding guide");
+    remember(&mut s.db, "the guide of a long unrelated story about gardens, boats, rivers and mountains");
+    for topic in ["alpha", "beta", "gamma", "delta"] {
+        remember(&mut s.db, &format!("filler {topic}"));
+    }
+    let hits = search(&mut s.db, json!({ "query": "quartz lantern winding guide" }));
+    assert_eq!(texts(&hits), ["quartz lantern winding guide"]);
+    assert!(
+        hits.iter().all(|hit| hit.score >= hits[0].score * settings::load(&s.db).unwrap().relevance_floor)
+    );
+}
+
+#[test]
+fn recall_filters_by_kind_and_limit() {
+    let mut s = sandbox();
+    remember_with(&mut s.db, "deploy on friday", &json!({ "kind": "fact" }));
+    remember_with(&mut s.db, "deploy on monday", &json!({ "kind": "decision" }));
+    let decisions = search(&mut s.db, json!({ "query": "deploy", "kinds": ["decision"] }));
+    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions[0].memory.kind, "decision");
+    assert_eq!(search(&mut s.db, json!({ "query": "deploy", "limit": 1 })).len(), 1);
+}
+
+#[test]
+fn long_text_is_cut_in_recall_but_whole_in_inspect() {
+    let mut s = sandbox();
+    let text = "\u{e9}".repeat(settings::load(&s.db).unwrap().text_length) + " tail";
+    let id = remember(&mut s.db, &text).id;
+    let hits = search(&mut s.db, json!({ "query": "tail" }));
+    assert!(hits[0].memory.text.contains("memory_inspect"));
+    let Inspection::One(memory) =
+        inspect(&mut s.db, &args(json!({ "id": id })), TokenBudget::default()).unwrap()
+    else {
+        panic!("expected one memory");
+    };
+    assert_eq!(memory.text, text);
+}
+
+#[test]
+fn storing_the_same_claim_again_keeps_one_copy() {
+    let mut s = sandbox();
+    let first = remember(&mut s.db, "the gate opens at nine");
+    let second = remember(&mut s.db, "the gate opens at nine");
+    assert_eq!((second.outcome, &second.id), (Outcome::Duplicate, &first.id));
+}
+
+#[test]
+fn storing_a_changed_claim_points_at_the_old_one() {
+    let mut s = sandbox();
+    let old = remember(&mut s.db, "north reservoir pump capacity is 256 litres per hour");
+    for note in ["maple shelves need varnish", "ferry leaves before noon", "copper bells ring twice"] {
+        remember(&mut s.db, note);
+    }
+    let new = remember(&mut s.db, "north reservoir pump capacity is 512 litres per hour");
+    let similar: Vec<_> = new.similar.iter().map(|brief| &brief.id).collect();
+    assert_eq!(similar, [&old.id]);
+}
+
+#[test]
+fn correction_retires_the_old_version_and_everything_derived() {
+    let mut s = sandbox();
+    let base = remember_with(&mut s.db, "library opens at eight", &json!({ "kind": "fact", "key": "color" }));
+    let derived =
+        remember_with(&mut s.db, "arrive at eight for the tour", &json!({ "dependencies": [base.id] }));
+    let nested = remember_with(&mut s.db, "tour badge is ready", &json!({ "dependencies": [derived.id] }));
+    let fixed = replace(&mut s.db, &base.id, "library opens at ten");
+
+    assert_eq!(fixed.outcome, Outcome::Corrected);
+    let mut invalidated = fixed.invalidated.clone();
+    invalidated.sort();
+    let mut expected = vec![derived.id.clone(), nested.id];
+    expected.sort();
+    assert_eq!(invalidated, expected);
+    assert!(search(&mut s.db, json!({ "query": "tour badge" })).is_empty());
+
+    let current = db::find(&s.db, &fixed.id).unwrap();
+    assert_eq!((current.kind.as_str(), current.key.as_deref()), ("fact", Some("color")));
+    assert_eq!(current.supersedes.as_deref().map(short_id), Some(base.id.as_str()));
+    let old = db::find(&s.db, &base.id).unwrap();
+    assert_eq!((old.status, old.retired_by), (Status::Superseded, Some(current.id)));
+    assert_eq!(db::find(&s.db, &derived.id).unwrap().status, Status::Invalidated);
+}
+
+#[test]
+fn recall_can_answer_as_of_an_earlier_instant() {
+    let mut s = sandbox();
+    let old = remember(&mut s.db, "library opens at eight");
+    let before = db::now(&s.db).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    replace(&mut s.db, &old.id, "library opens at ten");
+    let then = search(&mut s.db, json!({ "query": "library", "asOf": before }));
+    assert_eq!(texts(&then), ["library opens at eight"]);
+    assert_eq!(then[0].memory.status, Some(Status::Superseded));
+    assert_eq!(texts(&search(&mut s.db, json!({ "query": "library" }))), ["library opens at ten"]);
+    let bad: RecallArgs = args(json!({ "query": "library", "asOf": "yesterday" }));
+    assert!(matches!(
+        memotide::recall::recall(&mut s.db, &bad, TokenBudget::default()),
+        Err(Error::InvalidTimestamp(_))
+    ));
+}
+
+#[test]
+fn retired_or_unknown_memories_cannot_be_built_upon() {
+    let mut s = sandbox();
+    let old = remember(&mut s.db, "library opens at eight");
+    replace(&mut s.db, &old.id, "library opens at ten");
+    let source = json!({ "uri": "test://x" });
+    let again: CorrectArgs = args(json!({ "id": old.id, "text": "x", "reason": "y", "source": source }));
+    assert!(matches!(correct(&mut s.db, &again), Err(Error::Inactive(_))));
+    let lost: StoreArgs = args(json!({ "text": "x", "source": source, "dependencies": ["ffffffff"] }));
+    assert!(matches!(store(&mut s.db, &lost), Err(Error::NotFound(_))));
+    let short = &old.id[..SHORT_ID_LENGTH - 1];
+    assert!(matches!(db::find(&s.db, short), Err(Error::IdTooShort(_))));
+}
+
+#[test]
+fn forgetting_erases_all_versions_and_derived_memories_from_disk() {
+    let mut s = sandbox();
+    let secret = remember(&mut s.db, "token is examplevalue");
+    remember_with(&mut s.db, "login uses examplevalue", &json!({ "dependencies": [secret.id] }));
+    let fixed = replace(&mut s.db, &secret.id, "token was rotated");
+    remember(&mut s.db, "keep this one");
+    assert_eq!(forget(&mut s.db, &fixed.id).unwrap().len(), 3);
+    assert_eq!(search(&mut s.db, json!({ "query": "keep" })).len(), 1);
+    drop(s.db);
+    let stored = std::fs::read(s.dir.path().join("memory.sqlite")).unwrap();
+    assert!(!stored.windows("examplevalue".len()).any(|window| window == b"examplevalue"));
+}
+
+#[test]
+fn a_backup_is_complete_and_private() {
+    let mut s = sandbox();
+    remember(&mut s.db, "survives a backup");
+    let copy = s.dir.path().join("copy.sqlite");
+    db::backup(&s.db, &copy).unwrap();
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::MetadataExt::mode(&copy.metadata().unwrap()) & 0o077, 0);
+    assert_eq!(search(&mut db::open(&copy).unwrap(), json!({ "query": "backup" })).len(), 1);
+}
 
 #[test]
 fn foreign_databases_are_refused() {
@@ -6,4 +169,23 @@ fn foreign_databases_are_refused() {
     let path = dir.path().join("other.sqlite");
     rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE notes (x)").unwrap();
     assert!(matches!(db::open(&path), Err(Error::ForeignDatabase(_))));
+}
+
+#[test]
+fn a_budget_keeps_the_best_hits_and_says_how_many_are_missing() {
+    let mut s = sandbox();
+    for index in 0..10 {
+        remember(
+            &mut s.db,
+            &format!("tidal gauge reading {index} was taken near the old stone pier at dawn"),
+        );
+    }
+    let input: RecallArgs = args(json!({ "query": "tidal gauge reading" }));
+    let all = memotide::recall::recall(&mut s.db, &input, TokenBudget::default()).unwrap();
+    let small: TokenBudget = "300".parse().unwrap();
+    let some = memotide::recall::recall(&mut s.db, &input, small).unwrap();
+    assert!(all.note().is_none() && some.note().is_some());
+    assert_eq!(some.items.len() + some.omitted, all.items.len());
+    assert_eq!(texts(&some.items), texts(&all.items)[..some.items.len()]);
+    assert!(estimate_tokens(&serde_json::to_string(&some).unwrap()) <= small.get() as usize);
 }
