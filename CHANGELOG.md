@@ -1,8 +1,10 @@
 # Changelog
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) as described in [Contributing](CONTRIBUTING.md#versions).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-26
 
 ### Added
 
@@ -10,3 +12,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Retention by kind, with fading and expiry of unused memories.
 - Import from JSON, JSONL, Markdown and plain text.
 - Guided setup for MCP clients on Linux, macOS and Windows.
+
+[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/sofyanox12/memotide/releases/tag/v0.1.0

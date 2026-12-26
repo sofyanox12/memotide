@@ -240,3 +240,15 @@ fn an_agent_can_lower_the_budget_but_not_raise_it() {
     }
     assert!("299".parse::<TokenBudget>().is_err());
 }
+
+#[test]
+fn a_database_from_another_format_is_left_alone() {
+    let s = sandbox();
+    let path = s.dir.path().join("memory.sqlite");
+    s.db.pragma_update(None, "user_version", db::FORMAT_VERSION + 1).unwrap();
+    assert!(matches!(db::open(&path), Err(Error::UnknownFormat(_))));
+    let copy = s.dir.path().join("copy.sqlite");
+    s.db.pragma_update(None, "user_version", db::FORMAT_VERSION).unwrap();
+    db::backup(&s.db, &copy).unwrap();
+    assert!(db::open(&copy).is_ok());
+}

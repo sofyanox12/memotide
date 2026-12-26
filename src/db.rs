@@ -8,6 +8,8 @@ use crate::error::{Error, Result};
 use crate::model::{Memory, SHORT_ID_LENGTH};
 
 const APPLICATION_ID: i32 = 0x4D45_4D54;
+/// Changes with every schema that earlier versions of the program cannot use.
+pub const FORMAT_VERSION: i32 = 1;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%fZ";
 const CONNECTION_SETTINGS: &str = "
@@ -23,7 +25,8 @@ pub fn default_path() -> Result<PathBuf> {
     Ok(folder.join("memory.sqlite"))
 }
 
-/// Opens the database, creating it when absent. Other `SQLite` databases are refused.
+/// Opens the database, creating it when absent. Other `SQLite` databases and unknown formats
+/// are refused.
 pub fn open(path: &Path) -> Result<Connection> {
     create_private(path)?;
     let mut db = Connection::open(path)?;
@@ -34,8 +37,13 @@ pub fn open(path: &Path) -> Result<Connection> {
     if objects == 0 {
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
+        tx.pragma_update(None, "user_version", FORMAT_VERSION)?;
     } else if application_id != APPLICATION_ID {
         return Err(Error::ForeignDatabase(path.display().to_string()));
+    }
+    let format: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if format != FORMAT_VERSION {
+        return Err(Error::UnknownFormat(format));
     }
     tx.commit()?;
     db.execute_batch(CONNECTION_SETTINGS)?;

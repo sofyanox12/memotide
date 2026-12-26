@@ -7,6 +7,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("{0} is not a memotide database; pass another --db path")]
     ForeignDatabase(String),
+    #[error("The database has format {0}, but this version of memotide reads format {known}", known = crate::db::FORMAT_VERSION)]
+    UnknownFormat(i32),
     #[error("No user data directory was found; pass a --db path")]
     NoDataDirectory,
     #[error("No memory matches id \"{0}\"; use memory_recall to find the current id")]

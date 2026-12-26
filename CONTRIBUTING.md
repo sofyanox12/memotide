@@ -28,3 +28,26 @@ The [architecture](docs/ARCHITECTURE.md) lists the principles behind the design.
 Keep a pull request to one topic, and add changes that users will notice to `CHANGELOG.md` under `Unreleased`. For performance changes, include the command and data needed to repeat the measurement.
 
 By contributing, you agree to license your work under the [MIT License](LICENSE).
+
+## Versions
+
+memotide follows [Semantic Versioning](https://semver.org/). These parts count as its public interface:
+
+- the names, arguments and results of the MCP tools
+- the commands, options, environment variables and JSON output of the command line
+- the database format
+- the lowest supported Rust version
+
+The Rust library exists for the program and its tests, and may change in any release.
+
+Before 1.0, an incompatible change raises the minor version and any other change the patch version. From 1.0 on, incompatible changes raise the major version, additions the minor version and fixes the patch version.
+
+A schema that earlier versions cannot use also raises `FORMAT_VERSION` in `src/db.rs`. Its release needs a migration, or a note in the changelog on how to move existing memories.
+
+## Releasing
+
+1. Set the version in `Cargo.toml` and run `cargo build` to update `Cargo.lock`.
+2. In `CHANGELOG.md`, move the entries under `Unreleased` to a section with the version and date, and update the links at the end.
+3. Commit as `chore: release vX.Y.Z`, push, and wait for CI to pass.
+4. Tag that commit with `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
+5. Create a GitHub release from the tag with the changelog section as its text.

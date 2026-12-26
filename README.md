@@ -4,7 +4,7 @@
 
 A local memory for AI agents, served over the [Model Context Protocol](https://modelcontextprotocol.io) and stored in a single SQLite file.
 
-Agents can save what they learn, search it in later sessions and correct it when it changes. Memories that go unused fade over time. The project is at an early stage, and the tools and database format may still change.
+Agents can save what they learn, search it in later sessions and correct it when it changes. Memories that go unused fade over time. The project is at an early stage, so a new minor version may change the tools or the database format.
 
 ## Install
 
@@ -33,7 +33,6 @@ memotide recall --query "release checklist"
 - Search compares words, not meaning. It handles English word forms but not synonyms.
 - Agents that share a database see the same memories.
 - The database is not encrypted. See [Security](SECURITY.md).
-- So far, it has only been run on Linux.
 
 ## Contributing
 
