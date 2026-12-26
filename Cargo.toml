@@ -5,6 +5,7 @@ edition = "2024"
 authors = ["Sofyan Pujas"]
 description = "Local memory for AI agents over MCP"
 license = "MIT"
+readme = "README.md"
 rust-version = "1.89"
 keywords = ["mcp", "memory", "agents", "sqlite"]
 categories = ["command-line-utilities", "database"]

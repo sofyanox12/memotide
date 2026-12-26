@@ -1,0 +1,52 @@
+# Architecture
+
+memotide is a single process that answers one request at a time over stdio. Several processes can share a database, coordinated by SQLite's write-ahead log.
+
+## Code map
+
+| Path | Responsibility |
+|---|---|
+| `src/main.rs` | Command line |
+| `src/mcp.rs` | JSON-RPC and tool definitions |
+| `src/recall.rs` | Search and inspection |
+| `src/context.rs`, `src/profile.rs` | Text packets and the core profile |
+| `src/write.rs`, `src/review.rs` | Store, correct, merge, forget and classify |
+| `src/usage.rs` | Usage tracking, fading and expiry |
+| `src/budget.rs` | Token estimates and trimming |
+| `src/settings.rs` | Stored settings and retention |
+| `src/import.rs`, `src/import/` | Reading other tools' exports |
+| `src/setup.rs`, `src/setup/` | Connecting MCP clients |
+| `src/db.rs`, `src/schema.sql` | Connection, schema and defaults |
+| `src/model.rs`, `src/input.rs` | Records and validated input types |
+
+## Principles
+
+A few ideas shape most of the code, and a change that departs from them should explain why.
+
+The code does not interpret what a memory says. Instead, the agent expresses its judgement as a kind, and the `retention` and `settings` tables define what follows from it. This keeps behavior adjustable without a new build.
+
+Corrections add a version and retire the old one, since repeated rewriting by a model can distort what was recorded.
+
+Status and fading are computed by the `records` and `vitality` views from stored events, which avoids a second copy that would have to be kept in step. In a similar way, the types `Text<MAX>` and `Count<MIN, MAX, DEFAULT>` provide both the validation of input and the JSON schema that clients receive.
+
+## Design choices
+
+### Search
+
+Search uses SQLite FTS5 with BM25 ranking. Results end where the score drops clearly, so a precise question returns fewer of them than a broad one. BM25 is less reliable in a nearly empty database, where there is little text to weigh words against.
+
+Embeddings would find memories that share no words with the query, but they need a model at run time. The current version does without one.
+
+Each write adds a segment to the full-text index, which slows later searches. Segments are merged after an import and on the first use of a day.
+
+### Output
+
+Search results are lines of text instead of JSON, because field names repeated for every record take up tokens. A shortened memory can be read in full with `memory_inspect`.
+
+### Writes
+
+Changes to memories are synced to disk before they are confirmed. Usage is recorded at most once per memory and day and is not synced, since losing a day of it matters little.
+
+### Borrowed from human memory
+
+Fading, the effect of repeated use and recall by situation are loosely modelled on human memory. Reconstruction and emotional weight are left out, as the first would alter records and the second would require guessing.

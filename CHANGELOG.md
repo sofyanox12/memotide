@@ -1,0 +1,12 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- MCP server with tools to search, store, correct and review memories.
+- Retention by kind, with fading and expiry of unused memories.
+- Import from JSON, JSONL, Markdown and plain text.
+- Guided setup for MCP clients on Linux, macOS and Windows.

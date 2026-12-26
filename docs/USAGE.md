@@ -1,0 +1,100 @@
+# Usage
+
+## Tools
+
+| Tool | Purpose |
+|---|---|
+| `memory_recall` | Search by keyword |
+| `memory_context` | Get search results as plain text, with contradictions listed |
+| `memory_inspect` | Read one memory in full, or list the latest |
+| `memory_store` | Save a memory and see similar ones |
+| `memory_correct` | Replace a memory and retire those derived from it |
+| `memory_review` | Assign kinds to memories that have none |
+
+### Session context
+
+`memory_store`, `memory_recall` and `memory_context` accept a `context` that says what the session is about. It is stored with a memory and can be searched later. In a search, it moves related results up.
+
+### Core profile
+
+Without a query, `memory_context` returns the memories that matter in most sessions, such as who the user is and how they like to work. These are the ones whose kind belongs to the core, with the most used first.
+
+### Merging
+
+If several memories say the same, an agent can store one that `replaces` them. The originals are kept as history until they expire.
+
+## Kinds and retention
+
+Each memory has a kind, which the agent chooses freely. The kind decides how long an unused memory takes to fade and whether it is then deleted. A fading memory ranks lower, and its text is shortened in results.
+
+| Kind | Fades over | Then deleted | Core |
+|---|---|---|---|
+| `identity`, `preference` | does not fade | | yes |
+| `decision`, `procedure` | does not fade | | no |
+| `fact`, `observation` | 180 active days | yes | no |
+| `retired`: replaced versions | 180 active days | yes | no |
+| `other`: any other kind | 180 active days | no | no |
+
+These are the defaults. An active day is one on which the database was used. Using a memory restarts its period and extends it, by default up to six times. A memory that an active one depends on is not deleted.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `setup` | Connect MCP clients |
+| `mcp` | Run the server, as clients do |
+| `recall --query TEXT` | Search and print JSON |
+| `profile` | Print the core profile |
+| `import PATH` | Add memories from a file or folder |
+| `backup FILE` | Copy the database |
+| `expiring` | List memories that are about to be deleted |
+| `forget ID` | Delete a memory, its versions and what was derived from it |
+| `config` | Show or change the stored settings |
+
+`memotide help COMMAND` lists the options of each.
+
+## Options
+
+These apply to one process. A flag takes precedence over its variable.
+
+| Flag | Variable | Default |
+|---|---|---|
+| `--db` | `MEMOTIDE_DB` | See below |
+| `--max-tokens` | `MEMOTIDE_MAX_TOKENS` | 1500, from 300 to 25000 |
+
+`--max-tokens` limits the size of search results. The strongest matches are kept, and the agent is told how many were left out. The count is an estimate based on text length.
+
+The default database is shared by all clients of a user:
+
+| System | Location |
+|---|---|
+| Linux | `~/.local/share/memotide/memory.sqlite` |
+| macOS | `~/Library/Application Support/memotide/memory.sqlite` |
+| Windows | `%LOCALAPPDATA%\memotide\memory.sqlite` |
+
+Set `--db` to keep separate memories, for example per project. Choose a local disk, since SQLite's locking can fail on network drives.
+
+## Settings
+
+Ranking and retention are stored in the database and apply to every client that uses it. `memotide config` prints them with their allowed ranges.
+
+```bash
+memotide config set scoreDrop 0.8
+memotide config retain fact --days 365 --delete
+memotide config retain decision --core
+```
+
+`retain` replaces all values of a kind. Without `--days`, the kind does not fade.
+
+## Import
+
+| Input | Read as |
+|---|---|
+| JSON, JSONL | Objects with a `memory`, `text`, `content` or `fact` field, at any depth |
+| Knowledge graph JSON | One memory per observation and relation |
+| Markdown with front matter | One memory per file |
+| Other Markdown, plain text | One memory per list item or paragraph, optionally starting with `[date] -` |
+
+Use `--dry-run` to preview the result, `--text-field` for a different JSON field and `--kind` to set the kind of all memories. Importing the same data again adds only what is new.
+
+Chat messages, links between memories, and entries that the source marks as replaced, deleted or expired are skipped. Other tools' databases have to be exported to one of these formats first.
