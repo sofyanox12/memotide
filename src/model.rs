@@ -14,6 +14,7 @@ pub type IdText = Text<36>;
 pub type BodyText = Text<16_000>;
 pub type QueryText = Text<4096>;
 pub type KindText = Text<64>;
+pub type CueText = Text<512>;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,6 +45,9 @@ pub struct Memory {
     /// The situation in which the memory was stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
+    /// Words that lead to the memory although its text does not contain them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cues: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

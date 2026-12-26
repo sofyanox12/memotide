@@ -29,6 +29,10 @@ Search matches words and recognizes related forms only in English. Agents are th
 
 If few words of a query occur in the memories, the result includes advice to rephrase it. `memory_context` returns the advice as `advice`, and the `recall` command prints it to standard error. It can also appear because nothing on the subject is stored.
 
+### Cues
+
+With `cues`, an agent stores words that the text does not contain but that a later search may use, such as synonyms or the category. They count for less than the words of the text and are not shown in results. A correction keeps them unless it brings new ones.
+
 ### Core profile
 
 Without a query, `memory_context` returns the memories that matter in most sessions, such as who the user is and how they like to work. These are the ones whose kind belongs to the core, with the most used first.

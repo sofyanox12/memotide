@@ -42,7 +42,7 @@ Dates do not affect that ranking, since an old rule can matter more than a new r
 
 A search continues after the id of a memory and not at an offset, so memories stored in the meantime do not shift a list by date.
 
-Embeddings would find memories that share no words with the query, but they need a model at run time. Since the agent is a language model already, the tool descriptions ask it to translate a question and add synonyms instead.
+Embeddings would find memories that share no words with the query, but they need a model at run time. Since the agent is a language model already, the tool descriptions ask it to translate a question and add synonyms instead. When it stores a memory, it adds such words as `cues`, which take no time during a search.
 
 If few words of a query occur in the memories, the result includes advice to rephrase it. Counting known words needs no word lists or language detection. In a larger database, a word has to occur in more memories to count, because stray words from other languages are more likely there.
 

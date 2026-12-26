@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `cues` for `memory_store` and `memory_correct`: words that are not in a memory but that a later search may use for it. The database format changes to 3, and a copy from before is kept.
+
 ### Fixed
 
 - Searches without `newest` are about as fast again as in 0.2.0.
