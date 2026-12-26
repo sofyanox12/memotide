@@ -19,7 +19,7 @@ Find out the operating system, the processor and whether memotide is already ins
 | Linux, macOS | `uname -sm` and `command -v memotide` |
 | Windows (PowerShell) | `$env:PROCESSOR_ARCHITECTURE` and `Get-Command memotide` |
 
-If `memotide --version` works, tell the user which version they have. Ask whether they want to update it or only change its setup. In the second case, skip step 3.
+If `memotide --version` works, tell the user which version they have. Ask whether they want to update it or only change its setup. In the second case, skip step 3. For an update, run `memotide update --yes`, which takes the place of step 3. Versions up to 0.1.1 do not have this command and need step 3. If the command refuses, follow the advice it prints.
 
 Then look for other memories, since two of them side by side lead to memories in different places:
 

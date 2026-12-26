@@ -41,6 +41,26 @@ pub enum Error {
     ServerDoesNotStart(String),
     #[error("{0} of the changes failed")]
     SetupIncomplete(usize),
+    #[error(
+        "This program was installed with cargo, so update it with cargo too, for example: cargo install --git {repository} --locked", repository = env!("CARGO_PKG_REPOSITORY")
+    )]
+    InstalledByCargo,
+    #[error("{0} cannot be replaced by this user: {1}")]
+    NotReplaceable(String, std::io::Error),
+    #[error("There is no program to download for {0}; build it from source instead")]
+    NoProgramForSystem(String),
+    #[error("No release was found")]
+    NoRelease,
+    #[error("\"{0}\" is not a released version")]
+    InvalidVersion(String),
+    #[error("{0} does not match its checksum; nothing was changed")]
+    ChecksumMismatch(String),
+    #[error("The download contains {0} instead of version {1}; nothing was changed")]
+    UnexpectedVersion(String, String),
+    #[error("{0} was not found, but updating needs it")]
+    ToolMissing(String),
+    #[error("{0} failed: {1}")]
+    ToolFailed(String, String),
     #[error(transparent)]
     Prompt(#[from] dialoguer::Error),
     #[error(transparent)]

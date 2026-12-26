@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The `update` command, to look for the latest release and install it.
 - Advice to rephrase a query when few of its words occur in the memories.
 
 ### Changed

@@ -16,6 +16,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 | `src/settings.rs` | Stored settings and retention |
 | `src/import.rs`, `src/import/` | Reading other tools' exports |
 | `src/setup.rs`, `src/setup/` | Connecting MCP clients |
+| `src/update.rs` | Replacing the program with a newer release |
 | `src/db.rs`, `src/schema.sql` | Connection, schema and defaults |
 | `src/model.rs`, `src/input.rs` | Records and validated input types |
 
@@ -48,6 +49,12 @@ Search results are lines of text instead of JSON, because field names repeated f
 ### Writes
 
 Changes to memories are synced to disk before they are confirmed. Usage is recorded at most once per memory and day and is not synced, since losing a day of it matters little.
+
+### Updates
+
+Since the program runs for as long as its clients, `update` uses `curl` and `tar` instead of adding libraries for TLS and archives. It only runs on request, so that memotide does not contact a server without the user knowing.
+
+A release may change the database format. For this reason, the new version is first started with a copy of the memories, and the current one stays in place if that fails.
 
 ### Borrowed from human memory
 

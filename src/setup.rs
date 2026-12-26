@@ -3,7 +3,7 @@
 pub mod builtin;
 pub mod clients;
 pub mod files;
-mod wizard;
+pub(crate) mod wizard;
 
 use std::env;
 use std::io::{BufRead, BufReader, IsTerminal, Write, stdin};
@@ -123,7 +123,7 @@ pub fn uninstall(removal: &Removal, folders: &Folders) -> Result<()> {
     Ok(())
 }
 
-fn may_ask(yes: bool, dry_run: bool) -> Result<bool> {
+pub(crate) fn may_ask(yes: bool, dry_run: bool) -> Result<bool> {
     let ask = !yes && !dry_run;
     if ask && !stdin().is_terminal() {
         return Err(Error::NotInteractive);
@@ -210,7 +210,8 @@ pub fn check(server: &Server) -> Result<()> {
         .spawn()?;
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} });
     if let Some(mut input) = child.stdin.take() {
-        writeln!(input, "{request}")?;
+        // A server that has already given up closes its input; the missing reply tells enough.
+        _ = writeln!(input, "{request}");
     }
     let mut reply = String::new();
     if let Some(output) = child.stdout.take() {

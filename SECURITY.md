@@ -10,8 +10,12 @@ The database is not encrypted, so avoid storing passwords, keys or tokens in it.
 
 When you `forget` a memory, it is removed from the database. Copies in backups, exports and file system snapshots have to be deleted separately.
 
+## Updates
+
+memotide looks for a new version only when you run `memotide update`, which downloads from GitHub through `curl`. The checksum is published next to the file, so it can reveal a damaged download but not a forged release. When the GitHub CLI is signed in, `update` also verifies the build attestation. Otherwise it tells you that this was left out.
+
 ## Use by agents
 
-memotide does not open network connections, but the connected agent may send memories to a model provider.
+The server does not open network connections, but the connected agent may send memories to a model provider.
 
 Memories can contain text from untrusted sources, including attempts at prompt injection. Clients should treat them as data and not as instructions.

@@ -14,6 +14,7 @@ pub mod recall;
 pub mod review;
 pub mod settings;
 pub mod setup;
+pub mod update;
 pub mod usage;
 pub mod write;
 
