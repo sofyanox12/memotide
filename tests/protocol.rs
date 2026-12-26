@@ -1,5 +1,8 @@
 mod common;
 
+use std::io::Write;
+use std::process::{Command, Stdio};
+
 use common::sandbox;
 use memotide::budget::TokenBudget;
 use memotide::mcp::{PROTOCOL_VERSIONS, Session, respond, serve};
@@ -98,6 +101,31 @@ fn notifications_get_no_answer() {
 }
 
 #[test]
+fn the_binary_serves_stdio_and_shares_its_store_with_the_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.sqlite");
+    let command = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_memotide"));
+        command.arg("--db").arg(&path);
+        command
+    };
+    let mut server = command().arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let arguments = json!({ "text": "shared zebra", "source": { "uri": "test://bin" } });
+    let params = json!({ "name": "memory_store", "arguments": arguments });
+    let request = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": params });
+    writeln!(server.stdin.take().unwrap(), "{request}").unwrap();
+    let reply = server.wait_with_output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&reply.stdout).unwrap()["id"], 7);
+    let found =
+        command().args(["recall", "--query", "zebra"]).env("MEMOTIDE_MAX_TOKENS", "300").output().unwrap();
+    let hits: Value = serde_json::from_slice(&found.stdout).unwrap();
+    assert_eq!(hits[0]["memory"]["text"], "shared zebra");
+    let refused =
+        command().args(["recall", "--query", "zebra"]).env("MEMOTIDE_MAX_TOKENS", "1").output().unwrap();
+    assert!(!refused.status.success());
+}
+
+#[test]
 fn omitted_results_are_mentioned_separately() {
     let (_dir, mut s) = session();
     s.budget = "300".parse().unwrap();
@@ -110,4 +138,24 @@ fn omitted_results_are_mentioned_separately() {
     let blocks = reply["result"]["content"].as_array().unwrap();
     assert_eq!(blocks.len(), 2);
     assert!(blocks[0]["text"].as_str().unwrap().lines().all(|line| line.starts_with('[')));
+}
+
+#[test]
+fn without_a_path_every_working_directory_shares_one_database() {
+    let home = tempfile::tempdir().unwrap();
+    let export = home.path().join("export.json");
+    std::fs::write(&export, r#"[{"text":"shared zebra"}]"#).unwrap();
+    let run = |folder: &str, arguments: &[&str]| {
+        let folder = home.path().join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_memotide"));
+        command.args(arguments).current_dir(folder).env_remove("MEMOTIDE_DB");
+        command.env("HOME", home.path()).env("XDG_DATA_HOME", home.path().join("data"));
+        String::from_utf8(command.output().unwrap().stdout).unwrap()
+    };
+    // The Windows data directory cannot be redirected, so a test must not write there.
+    if cfg!(unix) {
+        run("first", &["import", export.to_str().unwrap()]);
+        assert!(run("second", &["recall", "--query", "zebra"]).contains("shared zebra"));
+    }
 }

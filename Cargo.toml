@@ -10,6 +10,7 @@ keywords = ["mcp", "memory", "agents", "sqlite"]
 categories = ["command-line-utilities", "database"]
 
 [dependencies]
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context"] }
 dirs = "7.0.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 schemars = "1.2.3"
