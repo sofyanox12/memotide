@@ -3,7 +3,9 @@
 pub mod budget;
 pub mod context;
 pub mod db;
+pub mod devices;
 pub mod error;
+pub mod export;
 pub mod import;
 pub mod input;
 pub mod mcp;

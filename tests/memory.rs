@@ -161,9 +161,9 @@ fn retired_or_unknown_memories_cannot_be_built_upon() {
     replace(&mut s.db, &old.id, "library opens at ten");
     let source = json!({ "uri": "test://x" });
     let again: CorrectArgs = args(json!({ "id": old.id, "text": "x", "reason": "y", "source": source }));
-    assert!(matches!(correct(&mut s.db, &again), Err(Error::Inactive(_))));
+    assert!(matches!(correct(&mut s.db, &again, None), Err(Error::Inactive(_))));
     let lost: StoreArgs = args(json!({ "text": "x", "source": source, "dependencies": ["ffffffff"] }));
-    assert!(matches!(store(&mut s.db, &lost), Err(Error::NotFound(_))));
+    assert!(matches!(store(&mut s.db, &lost, None), Err(Error::NotFound(_))));
     let short = &old.id[..SHORT_ID_LENGTH - 1];
     assert!(matches!(db::find(&s.db, short), Err(Error::IdTooShort(_))));
 }

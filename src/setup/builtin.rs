@@ -11,6 +11,7 @@ use super::Server;
 use super::clients::{Client, Folders};
 use super::files::{self, Edit};
 use crate::db;
+use crate::devices::{self, Id};
 use crate::error::{Error, Result};
 use crate::import::{ImportOptions, count, import};
 
@@ -53,8 +54,9 @@ struct Notes {
 }
 
 impl Notes {
-    fn options(&self) -> ImportOptions<'_> {
-        ImportOptions { path: &self.folder, context: self.project.as_deref(), ..ImportOptions::default() }
+    fn options<'a>(&'a self, device: Option<&'a str>) -> ImportOptions<'a> {
+        let context = self.project.as_deref();
+        ImportOptions { path: &self.folder, context, device, ..ImportOptions::default() }
     }
 }
 
@@ -63,6 +65,7 @@ impl Notes {
 pub struct Replacement {
     found: BuiltIn,
     db: Option<PathBuf>,
+    device: Option<Id>,
     switch: Switch,
 }
 
@@ -98,7 +101,7 @@ impl BuiltIn {
             Some(edit) => Switch::Edit(edit),
             None => Switch::Run(codex_off(folders)?),
         };
-        Ok(Replacement { found: self, db: server.db.clone(), switch })
+        Ok(Replacement { found: self, db: server.db.clone(), device: server.device.clone(), switch })
     }
 }
 
@@ -121,8 +124,9 @@ impl Replacement {
     pub fn run(self) -> Result<Option<PathBuf>> {
         let path = self.db.map_or_else(db::default_path, Ok)?;
         let mut db = db::open(&path)?;
+        let device = self.device.as_ref().map(|id| devices::connect(&mut db, id)).transpose()?;
         for notes in &self.found.notes {
-            import(&mut db, &notes.options())?;
+            import(&mut db, &notes.options(device.as_ref().map(|device| &*device.id)))?;
         }
         match self.switch {
             Switch::Edit(edit) => edit.apply(),

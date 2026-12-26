@@ -7,9 +7,12 @@ use rusqlite::{Connection, OpenFlags, Params, Transaction, TransactionBehavior};
 use crate::error::{Error, Result};
 use crate::model::{Memory, SHORT_ID_LENGTH};
 
-const APPLICATION_ID: i32 = 0x4D45_4D54;
+pub const APPLICATION_ID: i32 = 0x4D45_4D54;
 /// Changes with every schema that earlier versions of the program cannot use.
-pub const FORMAT_VERSION: i32 = 1;
+pub const FORMAT_VERSION: i32 = 2;
+pub const FIRST_FORMAT: i32 = 1;
+/// Each one leads to the next format, starting from the first.
+const MIGRATIONS: [&str; 1] = [include_str!("migrations/2.sql")];
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%fZ";
 const CONNECTION_SETTINGS: &str = "
@@ -25,8 +28,8 @@ pub fn default_path() -> Result<PathBuf> {
     Ok(folder.join("memory.sqlite"))
 }
 
-/// Opens the database, creating it when absent. Other `SQLite` databases and unknown formats
-/// are refused.
+/// Opens the database, creating it when absent and migrating it from earlier formats. Other
+/// `SQLite` databases and unknown formats are refused.
 pub fn open(path: &Path) -> Result<Connection> {
     create_private(path)?;
     let mut db = Connection::open(path)?;
@@ -37,17 +40,50 @@ pub fn open(path: &Path) -> Result<Connection> {
     if objects == 0 {
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
-        tx.pragma_update(None, "user_version", FORMAT_VERSION)?;
+        tx.pragma_update(None, "user_version", FIRST_FORMAT)?;
     } else if application_id != APPLICATION_ID {
         return Err(Error::ForeignDatabase(path.display().to_string()));
     }
     let format: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if format != FORMAT_VERSION {
-        return Err(Error::UnknownFormat(format));
+    let done = usize::try_from(format - FIRST_FORMAT).ok();
+    let pending = done.and_then(|done| MIGRATIONS.get(done..)).ok_or(Error::UnknownFormat(format))?;
+    if objects > 0 && !pending.is_empty() {
+        keep_copy(path, format)?;
     }
+    migrate(&tx, pending)?;
     tx.commit()?;
     db.execute_batch(CONNECTION_SETTINGS)?;
     Ok(db)
+}
+
+fn migrate(db: &Connection, pending: &[&str]) -> Result<()> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    pending.iter().try_for_each(|migration| db.execute_batch(migration))?;
+    db.execute_batch(include_str!("views.sql"))?;
+    Ok(db.pragma_update(None, "user_version", FORMAT_VERSION)?)
+}
+
+/// Saves the database as it was before a migration. The caller holds the write lock, so it
+/// cannot change in the meantime.
+fn keep_copy(path: &Path, format: i32) -> Result<()> {
+    let copy = copy_path(path, format);
+    if copy.exists() {
+        fs::remove_file(&copy)?;
+    }
+    backup(&Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?, &copy)
+}
+
+/// Where the copy from before a migration is kept, beside the database.
+pub fn copy_path(path: &Path, format: i32) -> PathBuf {
+    beside(path, &format!(".format-{format}"))
+}
+
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
 }
 
 /// Refuses files that are not memotide databases.
@@ -60,16 +96,15 @@ pub fn require_own(path: &Path) -> Result<()> {
     Err(Error::ForeignDatabase(path.display().to_string()))
 }
 
-/// Deletes a database together with the files that `SQLite` keeps beside it.
+/// Deletes a database together with its copies from migrations and the files that `SQLite`
+/// keeps beside it.
 pub fn delete(path: &Path) -> Result<()> {
     require_own(path)?;
     fs::remove_file(path)?;
-    for suffix in ["-wal", "-shm"] {
-        let mut side = path.as_os_str().to_owned();
-        side.push(suffix);
-        if Path::new(&side).exists() {
-            fs::remove_file(side)?;
-        }
+    let copies = (FIRST_FORMAT..FORMAT_VERSION).map(|format| copy_path(path, format));
+    let sides = ["-wal", "-shm"].map(|suffix| beside(path, suffix));
+    for file in copies.chain(sides).filter(|file| file.exists()) {
+        fs::remove_file(file)?;
     }
     Ok(())
 }

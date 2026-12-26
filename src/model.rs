@@ -38,6 +38,9 @@ pub struct Memory {
     pub text: String,
     pub kind: String,
     pub source: Source,
+    /// Name of the device that it was stored from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// The situation in which the memory was stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
@@ -64,6 +67,8 @@ pub struct Brief {
     pub kind: String,
     pub date: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
 }
 
@@ -75,9 +80,15 @@ impl Brief {
             text: shorten(&memory.text, length),
             kind: memory.kind.clone(),
             date: memory.created_at.chars().take(DATE_LENGTH).collect(),
+            device: memory.device.clone(),
             status: Some(memory.status).filter(|status| *status != Status::Active),
         }
     }
+}
+
+/// Marks where a memory comes from, after the other details in a line of text.
+pub fn origin(device: Option<&str>) -> String {
+    device.map(|name| format!(" @{name}")).unwrap_or_default()
 }
 
 pub fn short_id(id: &str) -> &str {

@@ -8,14 +8,12 @@ use dialoguer::theme::ColorfulTheme;
 
 const LOGO: &str = include_str!("logo.txt");
 const SUN: u8 = 221;
-const WAVES: [u8; 3] = [116, 73, ACCENT];
 /// Dark enough for white backgrounds and light enough for black ones.
 const ACCENT: u8 = 30;
 
 /// The icon as text.
 pub fn logo() -> String {
-    let colors = [SUN].into_iter().chain(WAVES);
-    let lines = LOGO.lines().zip(colors).map(|(line, color)| style(line).color256(color).to_string());
+    let lines = LOGO.lines().zip([SUN, ACCENT]).map(|(line, color)| style(line).color256(color).to_string());
     lines.collect::<Vec<_>>().join("\n")
 }
 

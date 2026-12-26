@@ -1,4 +1,4 @@
-//! Serial JSON-RPC over stdio.
+//! JSON-RPC and the tools it offers, served over stdio.
 
 use std::io::{BufRead, Write};
 
@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::budget::TokenBudget;
 use crate::context::{ContextArgs, Packet, context};
+use crate::devices::Device;
 use crate::error::Result;
 use crate::recall::{InspectArgs, Inspection, RecallArgs, Recalled, inspect, recall};
 use crate::review::{Review, ReviewArgs, review};
@@ -29,6 +30,23 @@ const INVALID_PARAMS: i32 = -32602;
 pub struct Session {
     pub db: Connection,
     pub budget: TokenBudget,
+    /// Where new memories come from, if known.
+    pub device: Option<Device>,
+}
+
+impl Session {
+    fn device_id(&self) -> Option<String> {
+        self.device.as_ref().map(|device| device.id.clone())
+    }
+
+    fn instructions(&self) -> String {
+        let Some(Device { name, .. }) = &self.device else { return INSTRUCTIONS.to_owned() };
+        format!(
+            "{INSTRUCTIONS} This session runs on the device \"{name}\". An @ in a result is followed by \
+the device that the memory was stored from, which does not limit it to that device. If something \
+holds for one device only, name the device in the text."
+        )
+    }
 }
 
 /// A tool's JSON result and an optional remark about it.
@@ -117,7 +135,8 @@ impl Tool for StoreArgs {
     type Output = Receipt;
 
     fn run(&self, session: &mut Session) -> Result<Self::Output> {
-        store(&mut session.db, self)
+        let device = session.device_id();
+        store(&mut session.db, self, device.as_deref())
     }
 }
 
@@ -128,7 +147,8 @@ impl Tool for CorrectArgs {
     type Output = Receipt;
 
     fn run(&self, session: &mut Session) -> Result<Self::Output> {
-        correct(&mut session.db, self)
+        let device = session.device_id();
+        correct(&mut session.db, self, device.as_deref())
     }
 }
 
@@ -254,7 +274,7 @@ fn envelope(id: &Value, result: RpcResult) -> Value {
 
 fn dispatch(session: &mut Session, method: &str, params: Value) -> RpcResult {
     match method {
-        "initialize" => Ok(initialize(&params)),
+        "initialize" => Ok(initialize(session, &params)),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": TOOLS.map(|tool| (tool.describe)()) })),
         "tools/call" => call_tool(session, params),
@@ -262,14 +282,14 @@ fn dispatch(session: &mut Session, method: &str, params: Value) -> RpcResult {
     }
 }
 
-fn initialize(params: &Value) -> Value {
+fn initialize(session: &Session, params: &Value) -> Value {
     let requested = params["protocolVersion"].as_str();
     let supported = PROTOCOL_VERSIONS.into_iter().find(|version| Some(*version) == requested);
     json!({
         "protocolVersion": supported.unwrap_or(PROTOCOL_VERSIONS[0]),
         "capabilities": { "tools": {} },
         "serverInfo": { "name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION") },
-        "instructions": INSTRUCTIONS,
+        "instructions": session.instructions(),
     })
 }
 

@@ -4,6 +4,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use memotide::budget::TokenBudget;
+use memotide::devices::{self, Device, Id};
+use memotide::export::export;
 use memotide::import::{ImportOptions, import};
 use memotide::mcp::Session;
 use memotide::recall::RecallArgs;
@@ -25,6 +27,9 @@ struct Cli {
     /// Most tokens a search may return, as an estimate.
     #[arg(long, env = "MEMOTIDE_MAX_TOKENS", global = true, default_value_t)]
     max_tokens: TokenBudget,
+    /// Id of this device, saved with new memories. It is added on first use.
+    #[arg(long, env = "MEMOTIDE_DEVICE", global = true)]
+    device: Option<Id>,
     #[command(subcommand)]
     command: Command,
 }
@@ -70,10 +75,25 @@ enum Command {
         #[command(subcommand)]
         change: Option<Change>,
     },
+    /// List the devices that memories come from, or change them.
+    Devices {
+        #[command(subcommand)]
+        change: Option<DeviceChange>,
+    },
     /// Write a consistent copy of the database.
     Backup { target: PathBuf },
-    /// Add memories exported by another tool as JSON, JSONL, Markdown or text.
+    /// Print the active memories as JSON lines, which `import` can read.
+    Export,
+    /// Add memories from an export or another tool, as JSON, JSONL, Markdown or text.
     Import(ImportArgs),
+}
+
+#[derive(Subcommand)]
+enum DeviceChange {
+    /// Change the name that is shown with the memories of a device.
+    Rename { id: Id, name: String },
+    /// Attribute the memories that name no device to this one.
+    Assign { id: Id },
 }
 
 #[derive(Args)]
@@ -131,7 +151,7 @@ impl<'a> From<&'a ImportArgs> for ImportOptions<'a> {
     fn from(args: &'a ImportArgs) -> Self {
         let ImportArgs { path, text_field, context, kind, dry_run } = args;
         let (text_field, context) = (text_field.as_deref(), context.as_deref());
-        Self { path, text_field, context, kind: kind.as_deref(), dry_run: *dry_run }
+        Self { path, text_field, context, device: None, kind: kind.as_deref(), dry_run: *dry_run }
     }
 }
 
@@ -176,7 +196,9 @@ fn run(cli: &Cli) -> Result<()> {
             update::run(&update::Options { db, yes: *yes, dry_run: *dry_run }, &GitHub)
         }
         Command::Mcp => {
-            let mut session = Session { db: open()?, budget: cli.max_tokens };
+            let mut db = open()?;
+            let device = connect(cli, &mut db)?;
+            let mut session = Session { db, budget: cli.max_tokens, device };
             mcp::serve(&mut session, stdin().lock(), stdout().lock())
         }
         Command::Recall { query } => {
@@ -197,15 +219,36 @@ fn run(cli: &Cli) -> Result<()> {
             print(&settings::describe(&db)?)
         }
         Command::Backup { target } => db::backup(&open()?, target),
-        Command::Import(options) => print(&import(&mut open()?, &options.into())?),
+        Command::Devices { change } => manage_devices(&mut open()?, change.as_ref()),
+        Command::Export => export(&open()?, stdout().lock()),
+        Command::Import(args) => {
+            let mut db = open()?;
+            let device = connect(cli, &mut db)?;
+            let device = device.as_ref().map(|device| &*device.id);
+            print(&import(&mut db, &ImportOptions { device, ..args.into() })?)
+        }
     }
+}
+
+fn manage_devices(db: &mut Connection, change: Option<&DeviceChange>) -> Result<()> {
+    match change {
+        Some(DeviceChange::Rename { id, name }) => devices::rename(db, id, name)?,
+        Some(DeviceChange::Assign { id }) => _ = devices::assign(db, id)?,
+        None => {}
+    }
+    print(&devices::list(db)?)
+}
+
+fn connect(cli: &Cli, db: &mut Connection) -> Result<Option<Device>> {
+    cli.device.as_ref().map(|id| devices::connect(db, id)).transpose()
 }
 
 fn set_up(cli: &Cli, args: &SetupArgs) -> Result<()> {
     let folders = Folders::current()?;
     let clients = if args.clients.is_empty() { Client::installed(&folders) } else { args.clients.clone() };
     let db = cli.db.as_ref().map(std::path::absolute).transpose()?;
-    let server = Server { program: std::env::current_exe()?, db, max_tokens: cli.max_tokens };
+    let (max_tokens, device) = (cli.max_tokens, cli.device.clone());
+    let server = Server { program: std::env::current_exe()?, db, max_tokens, device };
     let replace = if args.replace_memory { clients.clone() } else { Vec::new() };
     let choices = Choices { server, clients, replace, instructions: args.instructions || !args.yes };
     setup::run(setup::Options { choices, yes: args.yes, dry_run: args.dry_run }, &folders)

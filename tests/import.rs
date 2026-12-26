@@ -2,9 +2,12 @@ mod common;
 
 use std::fs;
 
-use common::{Sandbox, remember, replace, sandbox, search, texts};
+use common::{Sandbox, args, remember, replace, sandbox, search, texts};
+use memotide::devices::{self, connect};
+use memotide::export::export;
 use memotide::import::{ImportOptions, ImportReport, import};
 use memotide::model::{Memory, UNCLASSIFIED};
+use memotide::write::store;
 use memotide::{Error, Result, db};
 use serde_json::json;
 
@@ -162,4 +165,31 @@ fn kinds_come_from_the_source_or_the_person_importing() {
     let options = ImportOptions { path: &path, kind: Some("preference"), ..ImportOptions::default() };
     import(&mut s.db, &options).unwrap();
     assert_eq!(only(&mut s, "oars").kind, "preference");
+}
+
+#[test]
+fn an_export_keeps_what_matters_in_another_database() {
+    let mut s = sandbox();
+    connect(&mut s.db, &"pc".parse().unwrap()).unwrap();
+    devices::rename(&mut s.db, &"pc".parse().unwrap(), "Office PC").unwrap();
+    let input = json!({ "text": "ember fox", "kind": "decision", "key": "animal", "context": "zoo",
+        "source": { "uri": "test://first" } });
+    store(&mut s.db, &args(input), Some("pc")).unwrap();
+    let old = remember(&mut s.db, "frost owl");
+    replace(&mut s.db, &old.id, "frost hawk");
+    let mut exported = Vec::new();
+    export(&s.db, &mut exported).unwrap();
+    let exported = String::from_utf8(exported).unwrap();
+
+    let mut copy = sandbox();
+    let report = load(&mut copy, "memories.jsonl", &exported);
+    assert_eq!((report.found, report.imported), (2, 2));
+    let (before, after) = (only(&mut s, "ember"), only(&mut copy, "ember"));
+    let kept = |memory: Memory| {
+        let Memory { text, kind, source, context, key, device, created_at, .. } = memory;
+        (text, kind, source.uri.to_string(), context, key, device, created_at)
+    };
+    assert_eq!(kept(before), kept(after));
+    assert_eq!(only(&mut copy, "frost").text, "frost hawk");
+    assert_eq!(load(&mut copy, "memories.jsonl", &exported).imported, 0);
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 fn session() -> (tempfile::TempDir, Session) {
     let sandbox = sandbox();
-    (sandbox.dir, Session { db: sandbox.db, budget: TokenBudget::default() })
+    (sandbox.dir, Session { db: sandbox.db, budget: TokenBudget::default(), device: None })
 }
 
 fn ask(session: &mut Session, method: &str, params: &Value) -> Value {

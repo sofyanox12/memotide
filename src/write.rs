@@ -16,8 +16,8 @@ use crate::settings;
 const REASON_FIELD: &str = "correctionReason";
 
 const INSERT: &str = "
-INSERT INTO memories (id, text, kind, source_uri, key, metadata, created_at, supersedes, context)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+INSERT INTO memories (id, text, kind, source_uri, key, metadata, created_at, supersedes, context, device)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
 
 const FIND_TWIN: &str = "
 SELECT id FROM memories
@@ -110,9 +110,11 @@ pub(crate) struct Draft<'a> {
     pub metadata: Map<String, Value>,
     pub supersedes: Option<&'a str>,
     pub context: Option<&'a str>,
+    /// Id of the device that it is stored from.
+    pub device: Option<&'a str>,
 }
 
-pub fn store(db: &mut Connection, args: &StoreArgs) -> Result<Receipt> {
+pub fn store(db: &mut Connection, args: &StoreArgs, device: Option<&str>) -> Result<Receipt> {
     let tx = db::write(db)?;
     let sources = args.dependencies.iter().map(|id| find_active(&tx, id));
     let draft = Draft {
@@ -124,6 +126,7 @@ pub fn store(db: &mut Connection, args: &StoreArgs) -> Result<Receipt> {
         metadata: Map::new(),
         supersedes: None,
         context: args.context.as_deref(),
+        device,
     };
     let replaced = args.replaces.iter().map(|id| Ok(find_active(&tx, id)?.id)).collect::<Result<Vec<_>>>()?;
     if let Some(twin) = find_twin(&tx, &draft)?.filter(|_| replaced.is_empty()) {
@@ -137,7 +140,7 @@ pub fn store(db: &mut Connection, args: &StoreArgs) -> Result<Receipt> {
     Ok(Receipt { similar, invalidated, ..receipt(&id, Outcome::Stored) })
 }
 
-pub fn correct(db: &mut Connection, args: &CorrectArgs) -> Result<Receipt> {
+pub fn correct(db: &mut Connection, args: &CorrectArgs, device: Option<&str>) -> Result<Receipt> {
     let tx = db::write(db)?;
     let previous = find_active(&tx, &args.id)?;
     let mut metadata = previous.metadata;
@@ -151,6 +154,7 @@ pub fn correct(db: &mut Connection, args: &CorrectArgs) -> Result<Receipt> {
         metadata,
         supersedes: Some(&previous.id),
         context: previous.context.as_deref(),
+        device,
     };
     let corrected_at = db::now(&tx)?;
     let id = insert(&tx, &draft, &corrected_at)?;
@@ -212,6 +216,7 @@ pub(crate) fn insert(db: &Connection, draft: &Draft, created_at: &str) -> Result
         created_at,
         draft.supersedes,
         draft.context,
+        draft.device,
     ))?;
     let mut link = db.prepare_cached("INSERT OR IGNORE INTO dependencies VALUES (?1, ?2)")?;
     for dependency in &draft.dependencies {

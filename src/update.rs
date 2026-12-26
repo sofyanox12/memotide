@@ -127,6 +127,7 @@ pub fn prepare(releases: &impl Releases, version: Version, db: &Path, folder: &P
         program: program.clone(),
         db: Some(copy_database(db, folder)?),
         max_tokens: TokenBudget::default(),
+        device: None,
     };
     check(&server)?;
     Ok(Candidate { program, origin_verified })
