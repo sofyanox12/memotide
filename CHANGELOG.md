@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `cues` for `memory_store` and `memory_correct`: words that are not in a memory but that a later search may use for it. The database format changes to 3, and a copy from before is kept.
+- `cues` for `memory_review`, which now also hands out memories that have none.
 
 ### Fixed
 

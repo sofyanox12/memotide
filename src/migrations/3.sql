@@ -17,6 +17,11 @@ CREATE TRIGGER memories_indexed AFTER INSERT ON memories BEGIN
   INSERT INTO memories_fts (rowid, text, context, cues) VALUES (new.seq, new.text, new.context, new.cues);
   INSERT INTO usage (seq, used_on) SELECT new.seq, tick FROM clock;
 END;
+CREATE TRIGGER memories_reindexed AFTER UPDATE OF cues ON memories BEGIN
+  INSERT INTO memories_fts (memories_fts, rowid, text, context, cues)
+  VALUES ('delete', old.seq, old.text, old.context, old.cues);
+  INSERT INTO memories_fts (rowid, text, context, cues) VALUES (new.seq, new.text, new.context, new.cues);
+END;
 CREATE TRIGGER memories_unindexed AFTER DELETE ON memories BEGIN
   INSERT INTO memories_fts (memories_fts, rowid, text, context, cues)
   VALUES ('delete', old.seq, old.text, old.context, old.cues);

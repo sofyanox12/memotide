@@ -74,7 +74,7 @@ fn review_hands_out_unjudged_memories_until_none_are_left() {
     remember(&mut s.db, "north pump capacity is 256 litres per hour");
     remember(&mut s.db, "north pump capacity is 512 litres per hour");
     for note in ["maple shelves need varnish", "ferry leaves before noon", "copper bells ring twice"] {
-        remember_with(&mut s.db, note, &json!({ "kind": "fact" }));
+        remember_with(&mut s.db, note, &json!({ "kind": "fact", "cues": "chore" }));
     }
     let first = judge(&mut s, json!({ "limit": 1 }));
     assert_eq!((first.remaining, first.items.items.len()), (2, 1));
@@ -82,16 +82,34 @@ fn review_hands_out_unjudged_memories_until_none_are_left() {
     assert_eq!((item.memory.kind.as_str(), item.similar.len()), (UNCLASSIFIED, 1));
 
     let judgements = json!({ &item.memory.id: "Fact", &item.similar[0].id: "observation" });
-    let done = judge(&mut s, json!({ "judgements": judgements }));
+    let cues = json!({ &item.memory.id: "throughput", &item.similar[0].id: "throughput" });
+    let done = judge(&mut s, json!({ "judgements": judgements, "cues": cues }));
     assert_eq!((done.remaining, done.items.items.len()), (0, 0));
     assert_eq!(db::find(&s.db, &item.memory.id).unwrap().kind, "fact");
+}
+
+#[test]
+fn review_adds_cues_to_earlier_memories_after_judging_the_others() {
+    let mut s = sandbox();
+    let unjudged = remember_with(&mut s.db, "ferry leaves before noon", &json!({ "cues": "boat" })).id;
+    let uncued = remember_with(&mut s.db, "maple shelves need varnish", &json!({ "kind": "fact" })).id;
+    let waiting = judge(&mut s, json!({}));
+    let ids: Vec<_> = waiting.items.items.iter().map(|item| &item.memory.id).collect();
+    assert_eq!((waiting.remaining, ids), (2, vec![&unjudged, &uncued]));
+
+    for word in ["carpentry", "woodwork"] {
+        assert_eq!(judge(&mut s, json!({ "cues": { &uncued: word } })).remaining, 1);
+        assert_eq!(texts(&search(&mut s.db, json!({ "query": word }))), ["maple shelves need varnish"]);
+    }
+    assert!(search(&mut s.db, json!({ "query": "carpentry" })).is_empty());
+    assert_eq!(db::find(&s.db, &uncued).unwrap().kind, "fact");
 }
 
 #[test]
 fn an_unknown_id_leaves_all_judgements_unapplied() {
     let mut s = sandbox();
     let id = remember(&mut s.db, "ferry leaves before noon").id;
-    let input = args(json!({ "judgements": { &id: "fact", "ffffffff": "fact" } }));
+    let input = args(json!({ "judgements": { &id: "fact" }, "cues": { "ffffffff": "boat" } }));
     assert!(review(&mut s.db, &input, TokenBudget::default()).is_err());
     assert_eq!(db::find(&s.db, &id).unwrap().kind, UNCLASSIFIED);
 }

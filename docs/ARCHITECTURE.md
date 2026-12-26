@@ -11,7 +11,7 @@ memotide is a single process that answers one request at a time over stdio. Seve
 | `src/devices.rs` | Devices that memories come from |
 | `src/recall.rs` | Search and inspection |
 | `src/context.rs`, `src/profile.rs` | Text packets and the core profile |
-| `src/write.rs`, `src/review.rs` | Store, correct, merge, forget and classify |
+| `src/write.rs`, `src/review.rs` | Store, correct, merge, forget and complete |
 | `src/usage.rs` | Usage tracking, fading and expiry |
 | `src/budget.rs` | Token estimates and trimming |
 | `src/settings.rs` | Stored settings and retention |

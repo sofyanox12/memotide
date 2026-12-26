@@ -9,7 +9,7 @@
 | `memory_inspect` | Read one memory in full, or list the latest |
 | `memory_store` | Save a memory and see similar ones |
 | `memory_correct` | Replace a memory and retire those derived from it |
-| `memory_review` | Assign kinds to memories that have none |
+| `memory_review` | Add kinds and cues to memories that lack them |
 
 ### Session context
 
@@ -31,7 +31,7 @@ If few words of a query occur in the memories, the result includes advice to rep
 
 ### Cues
 
-With `cues`, an agent stores words that the text does not contain but that a later search may use, such as synonyms or the category. They count for less than the words of the text and are not shown in results. A correction keeps them unless it brings new ones.
+With `cues`, an agent stores words that the text does not contain but that a later search may use, such as synonyms or the category. They count for less than the words of the text and are not shown in results. A correction keeps them unless it brings new ones. `memory_review` hands out earlier memories that have none, so that the agent can add them.
 
 ### Core profile
 
