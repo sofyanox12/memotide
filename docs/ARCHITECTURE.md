@@ -35,7 +35,9 @@ Status and fading are computed by the `records` and `vitality` views from stored
 
 Search uses SQLite FTS5 with BM25 ranking. Results end where the score drops clearly, so a precise question returns fewer of them than a broad one. BM25 is less reliable in a nearly empty database, where there is little text to weigh words against.
 
-Embeddings would find memories that share no words with the query, but they need a model at run time. The current version does without one.
+Embeddings would find memories that share no words with the query, but they need a model at run time. Since the agent is a language model already, the tool descriptions ask it to translate a question and add synonyms instead.
+
+If few words of a query occur in the memories, the result includes advice to rephrase it. Counting known words needs no word lists or language detection. In a larger database, a word has to occur in more memories to count, because stray words from other languages are more likely there.
 
 Each write adds a segment to the full-text index, which slows later searches. Segments are merged after an import and on the first use of a day.
 

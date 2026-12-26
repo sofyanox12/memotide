@@ -50,7 +50,8 @@ const ERASE: &str = "DELETE FROM memories WHERE id IN (SELECT value FROM json_ea
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StoreArgs {
-    /// One self-contained claim, with the keywords a later search would use.
+    /// One self-contained claim with the keywords a later search would use, in the language of
+    /// the memories, English by default. Keep names and quotes in their original wording.
     pub text: BodyText,
     pub source: Source,
     /// Category you judge fitting, such as fact, preference, decision, procedure or

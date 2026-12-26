@@ -166,9 +166,9 @@ fn run(cli: &Cli) -> Result<()> {
             mcp::serve(&mut session, stdin().lock(), stdout().lock())
         }
         Command::Recall { query } => {
-            let hits = recall::recall(&mut open()?, &recall_args(query)?, cli.max_tokens)?;
-            hits.note().iter().for_each(|note| eprintln!("{note}"));
-            print(&hits)
+            let found = recall::recall(&mut open()?, &recall_args(query)?, cli.max_tokens)?;
+            found.note().iter().for_each(|note| eprintln!("{note}"));
+            print(&found)
         }
         Command::Profile { context: session } => {
             let args = serde_json::from_value(serde_json::json!({ "context": session }))?;

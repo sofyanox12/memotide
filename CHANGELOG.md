@@ -4,6 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Advice to rephrase a query when few of its words occur in the memories.
+
+### Changed
+
+- Agents are asked for keywords with synonyms in the language of the memories, whichever language the user speaks.
+- `scoreDrop` is 0.6 instead of 0.7 in new databases, so searches return slightly more results. For an existing database, run `memotide config set scoreDrop 0.6`.
+
 ## [0.1.1] - 2026-12-26
 
 ### Added

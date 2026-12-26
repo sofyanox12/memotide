@@ -3,9 +3,10 @@ mod common;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use common::sandbox;
+use common::{FOREIGN_QUERIES, sandbox};
 use memotide::budget::TokenBudget;
 use memotide::mcp::{PROTOCOL_VERSIONS, Session, respond, serve};
+use memotide::recall::REPHRASE;
 use serde_json::{Value, json};
 
 fn session() -> (tempfile::TempDir, Session) {
@@ -138,6 +139,36 @@ fn omitted_results_are_mentioned_separately() {
     let blocks = reply["result"]["content"].as_array().unwrap();
     assert_eq!(blocks.len(), 2);
     assert!(blocks[0]["text"].as_str().unwrap().lines().all(|line| line.starts_with('[')));
+}
+
+#[test]
+fn a_query_in_unfamiliar_words_is_answered_with_advice() {
+    let (_dir, mut s) = session();
+    let source = json!({ "uri": "test://rpc" });
+    call(&mut s, "memory_store", &json!({ "text": "the harbor lighthouse lamp is green", "source": source }));
+    let mut notes = |query: &str| {
+        let params = json!({ "name": "memory_recall", "arguments": { "query": query } });
+        let reply = ask(&mut s, "tools/call", &params);
+        reply["result"]["content"].as_array().unwrap()[1..].to_vec()
+    };
+    assert_eq!(notes("harbor lighthouse color").len(), 0);
+    for query in FOREIGN_QUERIES {
+        let advice = notes(query);
+        assert_eq!(advice.len(), 1, "{query}");
+        assert_eq!(advice[0]["text"], REPHRASE);
+    }
+}
+
+#[test]
+fn descriptions_name_the_language_to_write_in() {
+    let (_dir, mut s) = session();
+    let reply = ask(&mut s, "tools/list", &json!({}));
+    let tools = reply["result"]["tools"].as_array().unwrap();
+    for (name, field) in [("memory_recall", "query"), ("memory_context", "query"), ("memory_store", "text")] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        let description = tool["inputSchema"]["properties"][field]["description"].as_str().unwrap();
+        assert!(description.contains("English by default"), "{name}: {description}");
+    }
 }
 
 #[test]
