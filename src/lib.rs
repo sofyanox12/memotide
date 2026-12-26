@@ -6,6 +6,7 @@ pub mod db;
 pub mod error;
 pub mod import;
 pub mod input;
+pub mod mcp;
 pub mod model;
 pub mod profile;
 pub mod recall;
