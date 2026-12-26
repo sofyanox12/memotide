@@ -21,6 +21,10 @@ pub enum Error {
     Inactive(String),
     #[error("\"{0}\" is not a UTC timestamp such as 2026-01-31T08:00:00Z")]
     InvalidTimestamp(String),
+    #[error("{0} is not JSON, JSONL, Markdown or plain text; export it to one of those first")]
+    UnsupportedFile(String),
+    #[error("{0} is not valid JSON: {1}")]
+    BrokenJson(String, serde_json::Error),
     #[error(transparent)]
     Database(#[from] rusqlite::Error),
     #[error(transparent)]

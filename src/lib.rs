@@ -4,6 +4,7 @@ pub mod budget;
 pub mod context;
 pub mod db;
 pub mod error;
+pub mod import;
 pub mod input;
 pub mod model;
 pub mod profile;

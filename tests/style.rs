@@ -8,7 +8,7 @@ const MAX_INDENT: usize = 3 * 4;
 #[test]
 fn no_source_line_is_indented_deeper_than_three_levels() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for folder in ["src", "tests", "tests/common"] {
+    for folder in ["src", "src/import", "tests", "tests/common"] {
         let entries = fs::read_dir(root.join(folder)).unwrap().map(|entry| entry.unwrap().path());
         entries
             .filter(|path| path.extension().is_some_and(|kind| kind == "rs"))
