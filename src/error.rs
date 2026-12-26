@@ -25,6 +25,22 @@ pub enum Error {
     UnsupportedFile(String),
     #[error("{0} is not valid JSON: {1}")]
     BrokenJson(String, serde_json::Error),
+    #[error(
+        "setup needs a terminal to ask questions; pass --yes to accept the defaults, or --dry-run to preview them"
+    )]
+    NotInteractive,
+    #[error("{0} was not found on this computer")]
+    ClientMissing(String),
+    #[error("The client refused: {0}")]
+    ClientRefused(String),
+    #[error("{0} was left as it is: {1}")]
+    ConfigNotEditable(String, String),
+    #[error("{0} does not start as a server; nothing was changed")]
+    ServerDoesNotStart(String),
+    #[error("{0} of the changes failed")]
+    SetupIncomplete(usize),
+    #[error(transparent)]
+    Prompt(#[from] dialoguer::Error),
     #[error(transparent)]
     Database(#[from] rusqlite::Error),
     #[error(transparent)]

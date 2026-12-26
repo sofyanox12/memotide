@@ -1,0 +1,157 @@
+//! Registers this program with the MCP clients on the user's computer.
+
+pub mod clients;
+pub mod files;
+mod wizard;
+
+use std::io::{BufRead, BufReader, IsTerminal, Write, stdin};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+
+use crate::budget::TokenBudget;
+use crate::error::{Error, Result};
+use clients::{Client, Folders, Registrar};
+use files::Edit;
+
+const INSTRUCTIONS: &str = include_str!("setup/instructions.md");
+
+/// How the client has to start this program.
+#[derive(Clone, Debug)]
+pub struct Server {
+    pub program: PathBuf,
+    pub db: Option<PathBuf>,
+    pub max_tokens: TokenBudget,
+}
+
+#[derive(Clone, Debug)]
+pub struct Choices {
+    pub server: Server,
+    pub clients: Vec<Client>,
+    /// Whether to add a note on using the memory to the clients' global instructions.
+    pub instructions: bool,
+}
+
+pub struct Options {
+    pub choices: Choices,
+    /// Accept the choices as they are, without asking.
+    pub yes: bool,
+    pub dry_run: bool,
+}
+
+/// One change to the user's computer.
+#[derive(Debug)]
+pub enum Step {
+    Run(Box<Registrar>),
+    Edit(Edit),
+}
+
+impl Server {
+    /// Leaves out what matches the defaults, so later defaults still apply.
+    pub fn arguments(&self) -> Vec<String> {
+        let mut arguments = Vec::new();
+        if let Some(db) = &self.db {
+            arguments.extend(["--db".to_owned(), db.display().to_string()]);
+        }
+        if self.max_tokens != TokenBudget::default() {
+            arguments.extend(["--max-tokens".to_owned(), self.max_tokens.to_string()]);
+        }
+        arguments.push("mcp".to_owned());
+        arguments
+    }
+}
+
+pub fn run(options: Options, folders: &Folders) -> Result<()> {
+    let ask = !options.yes && !options.dry_run;
+    if ask && !stdin().is_terminal() {
+        return Err(Error::NotInteractive);
+    }
+    let choices = if ask { wizard::ask(options.choices, folders)? } else { options.choices };
+    let steps = plan(&choices, folders)?;
+    if steps.is_empty() {
+        println!("Nothing to change.");
+        return Ok(());
+    }
+    println!("\nThese changes will be made:");
+    for step in &steps {
+        println!("  - {}", step.describe());
+    }
+    if options.dry_run || (ask && !wizard::confirm()?) {
+        println!("\nNothing was changed.");
+        return Ok(());
+    }
+    check(&choices.server)?;
+    apply(steps)
+}
+
+/// Works out every change without making any.
+pub fn plan(choices: &Choices, folders: &Folders) -> Result<Vec<Step>> {
+    let mut steps = Vec::new();
+    for client in &choices.clients {
+        steps.extend(client.register(folders, &choices.server)?);
+        let guide = client.instructions(folders).filter(|_| choices.instructions);
+        let edit = guide.map(|path| files::set_section(&path, INSTRUCTIONS)).transpose()?;
+        steps.extend(edit.flatten().map(Step::Edit));
+    }
+    Ok(steps)
+}
+
+/// Makes the changes. One that fails does not keep the others from being made.
+pub fn apply(steps: Vec<Step>) -> Result<()> {
+    println!();
+    let outcomes: Vec<bool> = steps.into_iter().map(Step::report).collect();
+    let failures = outcomes.iter().filter(|done| !**done).count();
+    if failures > 0 {
+        return Err(Error::SetupIncomplete(failures));
+    }
+    println!("\nRestart the clients to load the memory tools.");
+    Ok(())
+}
+
+/// Starts the server once the way a client would, before any client is told to.
+pub fn check(server: &Server) -> Result<()> {
+    let mut child = Command::new(&server.program)
+        .args(server.arguments())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} });
+    if let Some(mut input) = child.stdin.take() {
+        writeln!(input, "{request}")?;
+    }
+    let mut reply = String::new();
+    if let Some(output) = child.stdout.take() {
+        BufReader::new(output).read_line(&mut reply)?;
+    }
+    child.wait()?;
+    let reply: Value = serde_json::from_str(&reply).unwrap_or_default();
+    if reply["result"]["serverInfo"]["name"] == env!("CARGO_PKG_NAME") {
+        return Ok(());
+    }
+    Err(Error::ServerDoesNotStart(server.program.display().to_string()))
+}
+
+impl Step {
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Run(registrar) => registrar.describe(),
+            Self::Edit(edit) => edit.describe(),
+        }
+    }
+
+    /// Makes the change, prints how it went and returns whether it succeeded.
+    fn report(self) -> bool {
+        let description = self.describe();
+        let outcome = match self {
+            Self::Run(registrar) => registrar.run().map(|()| None),
+            Self::Edit(edit) => edit.apply(),
+        };
+        match &outcome {
+            Ok(None) => println!("done    {description}"),
+            Ok(Some(backup)) => println!("done    {description}\n        backup: {}", backup.display()),
+            Err(error) => println!("failed  {description}\n        {error}"),
+        }
+        outcome.is_ok()
+    }
+}

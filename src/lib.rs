@@ -12,6 +12,7 @@ pub mod profile;
 pub mod recall;
 pub mod review;
 pub mod settings;
+pub mod setup;
 pub mod usage;
 pub mod write;
 

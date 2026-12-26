@@ -8,6 +8,8 @@ use memotide::import::{ImportOptions, import};
 use memotide::mcp::Session;
 use memotide::recall::RecallArgs;
 use memotide::settings::{self, Retention};
+use memotide::setup::clients::{Client, Folders};
+use memotide::setup::{self, Choices, Server};
 use memotide::usage::expiring;
 use memotide::{Result, context, db, mcp, recall, write};
 use rusqlite::Connection;
@@ -28,6 +30,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Connect memotide to the MCP clients on this computer, step by step.
+    Setup(SetupArgs),
     /// Serve the memory tools over stdio.
     Mcp,
     /// Print the memories matching a query as JSON.
@@ -58,6 +62,22 @@ enum Command {
     Backup { target: PathBuf },
     /// Add memories exported by another tool as JSON, JSONL, Markdown or text.
     Import(ImportArgs),
+}
+
+#[derive(Args)]
+struct SetupArgs {
+    /// Client to connect, repeatable. Without it, all that are found.
+    #[arg(long = "client", value_enum)]
+    clients: Vec<Client>,
+    /// Also add a note on using the memory to the clients' global instructions.
+    #[arg(long)]
+    instructions: bool,
+    /// Make the changes without asking.
+    #[arg(long)]
+    yes: bool,
+    /// Show the changes without making them.
+    #[arg(long)]
+    dry_run: bool,
 }
 
 #[derive(Args)]
@@ -112,6 +132,7 @@ fn main() -> ExitCode {
 fn run(cli: &Cli) -> Result<()> {
     let open = || db::open(&cli.db.clone().map_or_else(db::default_path, Ok)?);
     match &cli.command {
+        Command::Setup(args) => set_up(cli, args),
         Command::Mcp => {
             let mut session = Session { db: open()?, budget: cli.max_tokens };
             mcp::serve(&mut session, stdin().lock(), stdout().lock())
@@ -136,6 +157,15 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Backup { target } => db::backup(&open()?, target),
         Command::Import(options) => print(&import(&mut open()?, &options.into())?),
     }
+}
+
+fn set_up(cli: &Cli, args: &SetupArgs) -> Result<()> {
+    let folders = Folders::current()?;
+    let clients = if args.clients.is_empty() { Client::installed(&folders) } else { args.clients.clone() };
+    let db = cli.db.as_ref().map(std::path::absolute).transpose()?;
+    let server = Server { program: std::env::current_exe()?, db, max_tokens: cli.max_tokens };
+    let choices = Choices { server, clients, instructions: args.instructions || !args.yes };
+    setup::run(setup::Options { choices, yes: args.yes, dry_run: args.dry_run }, &folders)
 }
 
 fn apply(db: &Connection, change: &Change) -> Result<()> {
