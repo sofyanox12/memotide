@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 
 - `cues` for `memory_store` and `memory_correct`: words that are not in a memory but that a later search may use for it. The database format changes to 3, and a copy from before is kept.
@@ -67,7 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Import from JSON, JSONL, Markdown and plain text.
 - Guided setup and removal for MCP clients on Linux, macOS and Windows.
 
-[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/sofyanox12/memotide/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/sofyanox12/memotide/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/sofyanox12/memotide/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/sofyanox12/memotide/compare/v0.1.1...v0.1.2
