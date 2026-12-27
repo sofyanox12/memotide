@@ -52,6 +52,10 @@ Each write adds a segment to the full-text index, which slows later searches. Se
 
 Search results are lines of text instead of JSON, because field names repeated for every record take up tokens. A shortened memory can be read in full with `memory_inspect`, which can also show the memories stored around it. Searches do not add these by themselves, so the order of results stays the same and only agents that need them pay for them.
 
+### Guide
+
+Agents get the guide on using the tools from the server when they connect. A copy in their own instruction files would stay behind when the tools change, above all with a server that several computers share. Codex may only show the first 512 characters, and Claude Code cuts the text after 4,096, so the essentials come first.
+
 ### Writes
 
 Changes to memories are synced to disk before they are confirmed. Usage is recorded at most once per memory and day and is not synced, since losing a day of it matters little.
