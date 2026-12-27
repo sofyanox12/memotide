@@ -154,7 +154,7 @@ impl Tool for CorrectArgs {
 
 impl Tool for ReviewArgs {
     const NAME: &'static str = "memory_review";
-    const DESCRIPTION: &'static str = "Judge memories that have no kind yet, when work is done. Send a kind for each id and get the next batch; merge repeats with memory_store and replaces.";
+    const DESCRIPTION: &'static str = "Complete memories that have no kind or no cues yet, when work is done. Send both for each id and get the next batch; merge repeats with memory_store and replaces. A few batches per session are enough.";
     const EFFECT: Effect = Effect::Write;
     type Output = Review;
 

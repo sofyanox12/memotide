@@ -172,7 +172,7 @@ fn an_export_keeps_what_matters_in_another_database() {
     let mut s = sandbox();
     connect(&mut s.db, &"pc".parse().unwrap()).unwrap();
     devices::rename(&mut s.db, &"pc".parse().unwrap(), "Office PC").unwrap();
-    let input = json!({ "text": "ember fox", "kind": "decision", "key": "animal", "context": "zoo",
+    let input = json!({ "text": "ember fox", "kind": "decision", "key": "animal", "context": "zoo", "cues": "canine",
         "source": { "uri": "test://first" } });
     store(&mut s.db, &args(input), Some("pc")).unwrap();
     let old = remember(&mut s.db, "frost owl");
@@ -186,8 +186,8 @@ fn an_export_keeps_what_matters_in_another_database() {
     assert_eq!((report.found, report.imported), (2, 2));
     let (before, after) = (only(&mut s, "ember"), only(&mut copy, "ember"));
     let kept = |memory: Memory| {
-        let Memory { text, kind, source, context, key, device, created_at, .. } = memory;
-        (text, kind, source.uri.to_string(), context, key, device, created_at)
+        let Memory { text, kind, source, context, cues, key, device, created_at, .. } = memory;
+        (text, kind, source.uri.to_string(), context, cues, key, device, created_at)
     };
     assert_eq!(kept(before), kept(after));
     assert_eq!(only(&mut copy, "frost").text, "frost hawk");

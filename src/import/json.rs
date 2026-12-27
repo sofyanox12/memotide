@@ -78,6 +78,7 @@ fn entry(text: String, fields: &Object, date: Option<&str>) -> Entry {
         text,
         key: own("key"),
         context: own("context"),
+        cues: own("cues"),
         device: own("device"),
         kind: string(fields, &KIND).map(str::to_owned),
         source: uri.map(str::to_owned).or_else(|| scalar(fields, &ID)),

@@ -83,6 +83,7 @@ struct Entry {
     source: Option<String>,
     key: Option<String>,
     context: Option<String>,
+    cues: Option<String>,
     /// Name of the device that it was first stored from.
     device: Option<String>,
     tags: Vec<String>,
@@ -230,6 +231,7 @@ fn draft<'a>(entry: &'a Entry, device: Option<&'a Device>, options: &ImportOptio
         metadata,
         supersedes: None,
         context: options.context.or(entry.context.as_deref()),
+        cues: entry.cues.as_deref(),
         device: device.map(|device| &*device.id).or(options.device),
     }
 }

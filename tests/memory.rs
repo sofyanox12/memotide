@@ -66,6 +66,23 @@ fn context_gives_advice_only_for_an_unfamiliar_query() {
 }
 
 #[test]
+fn cues_lead_to_a_memory_but_weigh_less_than_its_text() {
+    let mut s = sandbox();
+    let cued = "the skipper replaced the outboard motor";
+    let id = remember_with(&mut s.db, cued, &json!({ "cues": "boat engine repair" })).id;
+    let worded = "the boat has a new outboard engine";
+    remember(&mut s.db, worded);
+    for topic in ["alpha", "beta", "gamma", "delta"] {
+        remember(&mut s.db, &format!("filler {topic}"));
+    }
+    assert_eq!(texts(&search(&mut s.db, json!({ "query": "repair" }))), [cued]);
+    assert_eq!(texts(&search(&mut s.db, json!({ "query": "boat engine" })))[0], worded);
+    let corrected = "the skipper replaced the inboard motor";
+    replace(&mut s.db, &id, corrected);
+    assert_eq!(texts(&search(&mut s.db, json!({ "query": "repair" }))), [corrected]);
+}
+
+#[test]
 fn recall_filters_by_kind_and_limit() {
     let mut s = sandbox();
     remember_with(&mut s.db, "deploy on friday", &json!({ "kind": "fact" }));

@@ -8,7 +8,7 @@ use crate::db;
 use crate::error::{Error, Result};
 use crate::input::Text;
 use crate::model::{
-    BodyText, Brief, IdText, KindText, Memory, QueryText, Source, Status, UNCLASSIFIED, short_id,
+    BodyText, Brief, CueText, IdText, KindText, Memory, QueryText, Source, Status, UNCLASSIFIED, short_id,
 };
 use crate::recall::{Search, find_relevant};
 use crate::settings;
@@ -16,8 +16,8 @@ use crate::settings;
 const REASON_FIELD: &str = "correctionReason";
 
 const INSERT: &str = "
-INSERT INTO memories (id, text, kind, source_uri, key, metadata, created_at, supersedes, context, device)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+INSERT INTO memories (id, text, kind, source_uri, key, metadata, created_at, supersedes, context, cues, device)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
 
 const FIND_TWIN: &str = "
 SELECT id FROM memories
@@ -60,6 +60,9 @@ pub struct StoreArgs {
     /// What this session is about, such as project and task; makes the memory easier to find
     /// in a similar session.
     pub context: Option<QueryText>,
+    /// 6 to 10 words that are not in the text but that a later search may use for it, such as
+    /// synonyms, the category and the activity.
+    pub cues: Option<CueText>,
     /// Stable name of a fact that can hold only one value, to expose contradictions.
     pub key: Option<Text<256>>,
     /// Ids this claim was derived from; correcting one retires this memory.
@@ -79,6 +82,8 @@ pub struct CorrectArgs {
     pub reason: Text<4096>,
     /// New category, if the current one does not fit.
     pub kind: Option<KindText>,
+    /// New search words, if the current ones do not fit.
+    pub cues: Option<CueText>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -110,6 +115,7 @@ pub(crate) struct Draft<'a> {
     pub metadata: Map<String, Value>,
     pub supersedes: Option<&'a str>,
     pub context: Option<&'a str>,
+    pub cues: Option<&'a str>,
     /// Id of the device that it is stored from.
     pub device: Option<&'a str>,
 }
@@ -126,6 +132,7 @@ pub fn store(db: &mut Connection, args: &StoreArgs, device: Option<&str>) -> Res
         metadata: Map::new(),
         supersedes: None,
         context: args.context.as_deref(),
+        cues: args.cues.as_deref(),
         device,
     };
     let replaced = args.replaces.iter().map(|id| Ok(find_active(&tx, id)?.id)).collect::<Result<Vec<_>>>()?;
@@ -154,6 +161,7 @@ pub fn correct(db: &mut Connection, args: &CorrectArgs, device: Option<&str>) ->
         metadata,
         supersedes: Some(&previous.id),
         context: previous.context.as_deref(),
+        cues: args.cues.as_deref().or(previous.cues.as_deref()),
         device,
     };
     let corrected_at = db::now(&tx)?;
@@ -216,6 +224,7 @@ pub(crate) fn insert(db: &Connection, draft: &Draft, created_at: &str) -> Result
         created_at,
         draft.supersedes,
         draft.context,
+        draft.cues,
         draft.device,
     ))?;
     let mut link = db.prepare_cached("INSERT OR IGNORE INTO dependencies VALUES (?1, ?2)")?;

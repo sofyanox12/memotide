@@ -10,6 +10,7 @@ SELECT seq, id, key, retired_at, json_object(
   'source', json_object('uri', source_uri),
   'device', (SELECT name FROM devices WHERE devices.id = memories.device),
   'context', context,
+  'cues', cues,
   'key', key,
   'dependencies', json((SELECT json_group_array(depends_on) FROM dependencies WHERE memory_id = id)),
   'metadata', json(metadata),

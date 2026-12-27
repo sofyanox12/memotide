@@ -9,10 +9,10 @@ use crate::model::{DATE_LENGTH, Memory, SHORT_ID_LENGTH};
 
 pub const APPLICATION_ID: i32 = 0x4D45_4D54;
 /// Changes with every schema that earlier versions of the program cannot use.
-pub const FORMAT_VERSION: i32 = 2;
+pub const FORMAT_VERSION: i32 = 3;
 pub const FIRST_FORMAT: i32 = 1;
 /// Each one leads to the next format, starting from the first.
-const MIGRATIONS: [&str; 1] = [include_str!("migrations/2.sql")];
+const MIGRATIONS: [&str; 2] = [include_str!("migrations/2.sql"), include_str!("migrations/3.sql")];
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%fZ";
 const CONNECTION_SETTINGS: &str = "

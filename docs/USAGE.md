@@ -9,7 +9,7 @@
 | `memory_inspect` | Read one memory in full, or list the latest |
 | `memory_store` | Save a memory and see similar ones |
 | `memory_correct` | Replace a memory and retire those derived from it |
-| `memory_review` | Assign kinds to memories that have none |
+| `memory_review` | Add kinds and cues to memories that lack them |
 
 ### Session context
 
@@ -28,6 +28,10 @@ If results are left out, the reply says how many and which `after` continues the
 Search matches words and recognizes related forms only in English. Agents are therefore asked to turn a question into keywords with synonyms, in the language of the memories. This is English by default, and you can name another language in your agent's instructions.
 
 If few words of a query occur in the memories, the result includes advice to rephrase it. `memory_context` returns the advice as `advice`, and the `recall` command prints it to standard error. It can also appear because nothing on the subject is stored.
+
+### Cues
+
+With `cues`, an agent stores words that the text does not contain but that a later search may use, such as synonyms or the category. They count for less than the words of the text and are not shown in results. A correction keeps them unless it brings new ones. `memory_review` hands out earlier memories that have none, so that the agent can add them.
 
 ### Core profile
 
