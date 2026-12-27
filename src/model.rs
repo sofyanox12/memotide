@@ -1,3 +1,5 @@
+use std::fmt::{self, Display, Formatter};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -87,6 +89,18 @@ impl Brief {
             device: memory.device.clone(),
             status: Some(memory.status).filter(|status| *status != Status::Active),
         }
+    }
+
+    /// Writes a line of text, with more details after the kind.
+    pub fn write(&self, formatter: &mut Formatter, details: &str) -> fmt::Result {
+        let Self { id, date, kind, text, device, .. } = self;
+        write!(formatter, "[{id} {date} {kind}{details}{}] {text}", origin(device.as_deref()))
+    }
+}
+
+impl Display for Brief {
+    fn fmt(&self, formatter: &mut Formatter) -> fmt::Result {
+        self.write(formatter, "")
     }
 }
 

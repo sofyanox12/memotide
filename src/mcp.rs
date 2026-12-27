@@ -113,8 +113,7 @@ impl Tool for ContextArgs {
 
 impl Tool for InspectArgs {
     const NAME: &'static str = "memory_inspect";
-    const DESCRIPTION: &'static str =
-        "Read one memory in full with its source and history, or list the latest.";
+    const DESCRIPTION: &'static str = "Read one memory in full with its source and history, see what was stored around it, or list the latest.";
     const EFFECT: Effect = Effect::Read;
     type Output = Inspection;
 
@@ -122,9 +121,18 @@ impl Tool for InspectArgs {
         inspect(&mut session.db, self, session.budget)
     }
 
+    fn render(output: &Self::Output) -> serde_json::Result<String> {
+        match output {
+            Inspection::Around(memories) => Ok(memories.to_string()),
+            _ => serde_json::to_string(output),
+        }
+    }
+
     fn note(output: &Self::Output) -> Option<String> {
-        let Inspection::Latest(latest) = output else { return None };
-        latest.note()
+        match output {
+            Inspection::One(_) => None,
+            Inspection::Around(memories) | Inspection::Latest(memories) => memories.note(),
+        }
     }
 }
 

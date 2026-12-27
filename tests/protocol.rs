@@ -67,6 +67,8 @@ fn a_memory_survives_the_full_tool_round_trip() {
     let id = serde_json::from_str::<Value>(&stored).unwrap()["id"].clone();
     let (_, hits) = call(&mut s, "memory_recall", &json!({ "query": "zebra" }));
     assert!(hits.starts_with(&format!("[{} ", id.as_str().unwrap())) && hits.ends_with("zebra rule\n"));
+    let (_, around) = call(&mut s, "memory_inspect", &json!({ "id": id, "around": 1 }));
+    assert!(around.starts_with(&format!("[{} ", id.as_str().unwrap())) && around.ends_with("zebra rule\n"));
     let change = json!({ "id": id, "text": "zebra law", "reason": "renamed", "source": source });
     assert!(!call(&mut s, "memory_correct", &change).0);
     let (_, packet) = call(&mut s, "memory_context", &json!({ "query": "zebra" }));

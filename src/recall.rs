@@ -9,7 +9,7 @@ use crate::budget::{Fitted, TokenBudget, fit};
 use crate::db;
 use crate::error::{Error, Result};
 use crate::input::{Count, Text};
-use crate::model::{Brief, IdText, KindText, Memory, QueryText, origin};
+use crate::model::{Brief, IdText, KindText, Memory, QueryText};
 use crate::settings::{self, Settings};
 use crate::usage;
 
@@ -66,6 +66,15 @@ WHERE memories_fts MATCH ?1 AND +rowid IN (SELECT value FROM json_each(?2))";
 const HYDRATE: &str = "
 SELECT record FROM json_each(?1) picked JOIN records ON records.seq = picked.value ORDER BY picked.key";
 
+/// Active memories stored before and after `?1`, the closest first, with their distance from it.
+const NEARBY: &str = "
+SELECT seq - ?1, record FROM (
+  SELECT * FROM (SELECT seq, record FROM records WHERE seq < ?1 AND retired_at IS NULL ORDER BY seq DESC LIMIT ?2)
+  UNION ALL SELECT seq, record FROM records WHERE seq = ?1
+  UNION ALL
+  SELECT * FROM (SELECT seq, record FROM records WHERE seq > ?1 AND retired_at IS NULL ORDER BY seq LIMIT ?2)
+) ORDER BY abs(seq - ?1)";
+
 const LATEST: &str = "SELECT record FROM records WHERE ?1 OR retired_at IS NULL ORDER BY seq DESC LIMIT ?2";
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -98,6 +107,10 @@ pub struct RecallArgs {
 pub struct InspectArgs {
     /// Return this one memory in full; omit to list the latest.
     pub id: Option<IdText>,
+    /// Show the memory of `id` between this many that were stored before and after it, 5 for
+    /// example. They often come from the same conversation or task, so use this when a result
+    /// fits the question but the answer or its context is missing.
+    pub around: Option<Count<1, 25, 5>>,
     #[serde(default)]
     pub limit: Count<1, 50, 10>,
     #[serde(default)]
@@ -148,6 +161,7 @@ pub struct Recalled {
 #[serde(untagged)]
 pub enum Inspection {
     One(Box<Memory>),
+    Around(Fitted<Brief>),
     Latest(Fitted<Brief>),
 }
 
@@ -184,11 +198,26 @@ pub fn inspect(db: &mut Connection, args: &InspectArgs, budget: TokenBudget) -> 
         let memory = db::find(db, id)?;
         let seq = db::position(db, &memory)?;
         usage::record(db, &[seq], day(&db::now(db)?))?;
-        return Ok(Inspection::One(Box::new(memory)));
+        let Some(count) = args.around else { return Ok(Inspection::One(Box::new(memory))) };
+        return Ok(Inspection::Around(nearby(db, seq, count.get(), budget)?));
     }
     let length = settings::load(db)?.text_length;
     let latest = db::memories(db, LATEST, (args.include_inactive, args.limit.get()))?;
     Ok(Inspection::Latest(fit(latest.iter().map(|memory| Brief::new(memory, length)).collect(), budget)?))
+}
+
+/// What was stored around a memory, in that order. The budget leaves out the most distant ones.
+fn nearby(db: &Connection, seq: i64, count: u32, budget: TokenBudget) -> Result<Fitted<Brief>> {
+    let length = settings::load(db)?.text_length;
+    let mut statement = db.prepare_cached(NEARBY)?;
+    let rows = statement.query_map((seq, count), |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows = rows.collect::<rusqlite::Result<Vec<(i64, String)>>>()?;
+    let briefs = rows
+        .iter()
+        .map(|(distance, record)| Ok((*distance, Brief::new(&serde_json::from_str(record)?, length))));
+    let Fitted { mut items, omitted } = fit(briefs.collect::<Result<Vec<_>>>()?, budget)?;
+    items.sort_by_key(|(distance, _)| *distance);
+    Ok(Fitted { items: items.into_iter().map(|(_, brief)| brief).collect(), omitted })
 }
 
 pub fn advice(db: &Connection, query: &str) -> Result<Option<&'static str>> {
@@ -346,8 +375,7 @@ impl Recalled {
 
 impl Display for BriefHit {
     fn fmt(&self, formatter: &mut Formatter) -> fmt::Result {
-        let Self { memory: Brief { id, date, kind, text, device, .. }, score } = self;
-        write!(formatter, "[{id} {date} {kind} {score}{}] {text}", origin(device.as_deref()))
+        self.memory.write(formatter, &format!(" {}", self.score))
     }
 }
 

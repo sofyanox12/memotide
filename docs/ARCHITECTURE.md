@@ -50,7 +50,7 @@ Each write adds a segment to the full-text index, which slows later searches. Se
 
 ### Output
 
-Search results are lines of text instead of JSON, because field names repeated for every record take up tokens. A shortened memory can be read in full with `memory_inspect`.
+Search results are lines of text instead of JSON, because field names repeated for every record take up tokens. A shortened memory can be read in full with `memory_inspect`, which can also show the memories stored around it. Searches do not add these by themselves, so the order of results stays the same and only agents that need them pay for them.
 
 ### Writes
 
