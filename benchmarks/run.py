@@ -73,12 +73,37 @@ class Memotide:
         return [arguments.memotide, "--db", f"{folder}/memory.sqlite", "mcp"], {}
 
     def store(self, server, key, text):
-        reply = server.call("memory_store", text=text, source={"uri": f"locomo://{key}"})
+        self.save(server, key, text)
+
+    def save(self, server, key, text, **extra):
+        reply = server.call("memory_store", text=text, source={"uri": f"locomo://{key}"}, **extra)
         self.keys = getattr(self, "keys", {}) | {json.loads(reply)["id"]: key}
 
     def search(self, server, question):
         reply = server.call("memory_recall", query=question, limit=LIMIT)
         return reply, [self.keys[found] for found in re.findall(r"^\[([0-9a-f]{8}) ", reply, re.M)]
+
+
+class Cued(Memotide):
+    """Stores each memory with words that a model chose for later searches."""
+
+    def store(self, server, key, text):
+        self.cues = getattr(self, "cues", None) or json.loads(pathlib.Path(arguments.cues).read_text())
+        cues = self.cues[key_of(text)]
+        extra = {"cues": cues} if cues else {}
+        self.save(server, key, text, **extra)
+
+
+class Mnemosy(Memotide):
+    """Uses its embedding and reranking models if they are in its cache, and only words otherwise."""
+
+    def command(self, folder):
+        scope = ["--workspace", "benchmark", "--agent", "benchmark"]
+        return [*arguments.mnemosy.split(), "mcp", "--db", f"{folder}/memory.sqlite", *scope], {}
+
+    def search(self, server, question):
+        reply = server.call("memory_recall", query=question, limit=LIMIT)
+        return reply, [self.keys[row["memory"]["id"]] for row in json.loads(reply)]
 
 
 class Reference:
@@ -149,6 +174,8 @@ class BasicMemory:
 
 SERVERS = {
     "memotide": Memotide,
+    "memotide-cues": Cued,
+    "mnemosy": Mnemosy,
     "server-memory": Reference,
     "mcp-memory-service": MemoryService,
     "basic-memory": BasicMemory,
@@ -171,9 +198,9 @@ def conversations(path):
         yield turns, [(text, evidence) for text, evidence in questions if evidence <= turns.keys()]
 
 
-def key_of(question):
-    """Stands for the question, whose text belongs to the dataset and is not copied here."""
-    return hashlib.sha256(question.encode()).hexdigest()[:16]
+def key_of(text):
+    """Stands for a text of the dataset, which is not copied here."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def forms(questions):
@@ -231,7 +258,8 @@ def summarize(name, form, results, storing, memory):
 
 def report(name):
     outcomes = []
-    for turns, questions in itertools.islice(conversations(arguments.data), arguments.conversations):
+    last = arguments.skip + arguments.conversations
+    for turns, questions in itertools.islice(conversations(arguments.data), arguments.skip, last):
         with tempfile.TemporaryDirectory() as folder:
             outcomes.append(measure(SERVERS[name](), turns, questions, folder))
     results, storing, memory = zip(*outcomes)
@@ -245,8 +273,11 @@ if __name__ == "__main__":
     parser.add_argument("servers", nargs="+", choices=SERVERS)
     parser.add_argument("--data", default="locomo10.json")
     parser.add_argument("--keywords", default=str(pathlib.Path(__file__).with_name("keywords.json")))
+    parser.add_argument("--cues", default=str(pathlib.Path(__file__).with_name("cues.json")))
+    parser.add_argument("--skip", type=int, default=0, help="conversations to leave out at the start")
     parser.add_argument("--conversations", type=int, default=3)
     parser.add_argument("--memotide", default="memotide")
+    parser.add_argument("--mnemosy", default="mnemosy")
     parser.add_argument("--reference", default="mcp-server-memory")
     parser.add_argument("--memory-service", default="memory")
     parser.add_argument("--basic-memory", default="basic-memory")
