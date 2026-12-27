@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `around` for `memory_inspect`, to see what was stored before and after a memory.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

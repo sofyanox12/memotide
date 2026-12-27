@@ -109,6 +109,34 @@ fn long_text_is_cut_in_recall_but_whole_in_inspect() {
 }
 
 #[test]
+fn inspect_shows_what_was_stored_around_a_memory() {
+    let mut s = sandbox();
+    let ids = ["amber", "birch", "cedar", "delta", "ember", "fjord"].map(|text| remember(&mut s.db, text).id);
+    replace(&mut s.db, &ids[1], "birch bark");
+    let mut around = |id: &str, tokens: u32| {
+        let budget = serde_json::from_value(json!(tokens)).unwrap();
+        let shown = inspect(&mut s.db, &args(json!({ "id": id, "around": 2 })), budget).unwrap();
+        let Inspection::Around(shown) = shown else { panic!("expected several memories") };
+        (shown.items.into_iter().map(|brief| brief.text).collect::<Vec<_>>(), shown.omitted)
+    };
+    assert_eq!(
+        around(&ids[3], 1500),
+        (["amber", "cedar", "delta", "ember", "fjord"].map(String::from).into(), 0)
+    );
+    assert_eq!(around(&ids[0], 1500).0, ["amber", "cedar", "delta"]);
+}
+
+#[test]
+fn the_closest_memories_come_first_when_not_all_fit() {
+    let mut s = sandbox();
+    let [_, middle, _] = ["a", "b", "c"].map(|text| remember(&mut s.db, &text.repeat(500)).id);
+    let budget = serde_json::from_value(json!(300)).unwrap();
+    let shown = inspect(&mut s.db, &args(json!({ "id": middle, "around": 1 })), budget).unwrap();
+    let Inspection::Around(shown) = shown else { panic!("expected several memories") };
+    assert_eq!((shown.items[0].id.as_str(), shown.items.len(), shown.omitted), (middle.as_str(), 1, 2));
+}
+
+#[test]
 fn storing_the_same_claim_again_keeps_one_copy() {
     let mut s = sandbox();
     let first = remember(&mut s.db, "the gate opens at nine");

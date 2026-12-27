@@ -6,7 +6,7 @@
 |---|---|
 | `memory_recall` | Search by keyword |
 | `memory_context` | Get search results as plain text, with contradictions listed |
-| `memory_inspect` | Read one memory in full, or list the latest |
+| `memory_inspect` | Read one memory in full, see what was stored around it, or list the latest |
 | `memory_store` | Save a memory and see similar ones |
 | `memory_correct` | Replace a memory and retire those derived from it |
 | `memory_review` | Add kinds and cues to memories that lack them |
@@ -22,6 +22,10 @@ By default, `memory_recall` returns the best matches, and their dates do not aff
 `since` leaves out memories stored before a date, and `asOf` answers as the store stood at one. Both take a UTC date or instant, and a date means its start.
 
 If results are left out, the reply says how many and which `after` continues the search. In the default order, continuing also shows weaker matches, up to the 50 best.
+
+### Surrounding memories
+
+A result can be on the subject and still lack the answer, because a detail was stored separately. With `around`, `memory_inspect` shows a memory between those stored before and after it, from all devices. If they do not all fit the token budget, the most distant ones are left out.
 
 ### Languages and synonyms
 
