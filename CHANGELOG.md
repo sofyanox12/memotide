@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The server sends agents the guide on using its tools, so that it always matches the version. The note that `setup` adds to their global instructions is now short and only refers to it.
+
 ## [0.3.1] - 2026-12-27
 
 ### Added

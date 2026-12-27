@@ -131,9 +131,9 @@ fn instructions_are_added_once_and_replaced_in_place() {
     let choices = Choices { instructions: true, ..choices(&[Client::GeminiCli]) };
     apply(plan(&choices, &c.folders).unwrap()).unwrap();
     let text = fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("# Mine\n\nBe brief.\n") && text.contains("memory_recall"));
+    assert!(text.starts_with("# Mine\n\nBe brief.\n") && text.contains("memory_context"));
 
-    write(&path, &(text.replace("memory_recall", "an_old_tool") + "\nLast line.\n"));
+    write(&path, &(text.replace("memory_context", "an_old_tool") + "\nLast line.\n"));
     apply(plan(&choices, &c.folders).unwrap()).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), text + "\nLast line.\n");
 }

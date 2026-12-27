@@ -81,7 +81,9 @@ Any client that can start a local MCP server over stdio should work. Many of the
 
 Use the full path, because desktop applications may not see the `PATH` of your shell. `command -v memotide` prints it on Linux and macOS, and `(Get-Command memotide).Source` in PowerShell. In JSON, write each backslash of a Windows path twice.
 
-You may also want to add [these instructions](../src/setup/instructions.md) to the file your agent reads at the start of a session, so that it knows when to use its memory. `setup` offers to do this for the clients it supports.
+The server sends agents [a guide](../src/guide.md) on how to use its tools, so it always matches the installed version. You may also want to add [this short note](../src/setup/instructions.md) to the file your agent reads at the start of a session, because some agents do not use the memory otherwise. `setup` offers to do this for the clients it supports. Update Gemini CLI if it is as old as 0.23, which does not show the guide to the agent in a new session.
+
+Up to 0.3.1, the note contained the whole guide. Run `memotide setup --instructions` to replace it, or replace the text by hand.
 
 ## Update or remove
 

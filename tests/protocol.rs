@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 
 use common::{FOREIGN_QUERIES, sandbox};
 use memotide::budget::TokenBudget;
+use memotide::devices::Device;
 use memotide::mcp::{PROTOCOL_VERSIONS, Session, respond, serve};
 use memotide::recall::REPHRASE;
 use serde_json::{Value, json};
@@ -57,6 +58,26 @@ fn tool_schemas_are_flat_and_closed() {
     let schemas = reply.to_string();
     assert!(!schemas.contains("$ref") && !schemas.contains("null"));
     assert!(tools.iter().all(|tool| tool["inputSchema"]["additionalProperties"] == false));
+}
+
+/// Codex may only show this many characters of the instructions, and Claude Code cuts them later.
+const SHOWN_FIRST: usize = 512;
+const SHOWN_AT_MOST: usize = 4096;
+
+#[test]
+fn agents_learn_from_the_server_how_to_use_its_tools() {
+    let (_dir, mut s) = session();
+    s.device = Some(Device { id: "pc".into(), name: "x".repeat(64) });
+    let reply = ask(&mut s, "initialize", &json!({}));
+    let instructions = reply["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.chars().count() <= SHOWN_AT_MOST);
+    let start: String = instructions.chars().take(SHOWN_FIRST).collect();
+    for tool in ["memory_context", "memory_recall", "memory_store", "memory_correct"] {
+        assert!(start.contains(tool), "{tool} is missing from {start}");
+    }
+    for name in ["memory_inspect", "memory_review", "`newest`", "`after`", "`around`", "`cues`"] {
+        assert!(instructions.contains(name), "{name}");
+    }
 }
 
 #[test]
