@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-31
+
 ### Fixed
 
 - Other programs that use the database, such as a backup, can no longer delete its log while a server has it open several times. This led to `disk I/O error` and could lose recent memories.
@@ -85,7 +87,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Import from JSON, JSONL, Markdown and plain text.
 - Guided setup and removal for MCP clients on Linux, macOS and Windows.
 
-[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/sofyanox12/memotide/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/sofyanox12/memotide/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/sofyanox12/memotide/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/sofyanox12/memotide/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/sofyanox12/memotide/compare/v0.2.1...v0.3.0
