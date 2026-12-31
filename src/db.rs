@@ -1,4 +1,5 @@
 use std::fs::{self, OpenOptions};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -115,15 +116,20 @@ pub fn backup(db: &Connection, target: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `SQLite` gives its side files the mode of the main file, so only that one needs restricting.
+/// Creates the file with access for its owner only. `SQLite` gives its side files the same mode.
 /// Windows has no such mode; there, access follows the permissions of the folder.
+///
+/// An existing file is not opened, because closing it would drop the locks of all connections of
+/// this process to it. Other programs could then delete the log while it is in use.
 fn create_private(path: &Path) -> Result<()> {
     let mut options = OpenOptions::new();
-    options.append(true).create(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)?;
-    Ok(())
+    match options.open(path) {
+        Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(error.into()),
+        _ => Ok(()),
+    }
 }
 
 /// Starts a transaction whose commit is synced to disk.

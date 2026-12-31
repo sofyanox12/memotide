@@ -180,3 +180,28 @@ fn a_device_can_be_found_by_its_name() {
     assert_eq!(named(&s.db, "Office PC").unwrap(), first);
     assert!(matches!(named(&s.db, "[x]"), Err(Error::InvalidDeviceName(_))));
 }
+
+/// Without its lock, a program with an earlier `SQLite` deletes the log while it is in use. The one
+/// built in here notices that, so the lock itself is checked.
+#[cfg(target_os = "linux")]
+#[test]
+fn opening_the_database_again_keeps_the_lock_of_the_first_connection() {
+    let mut sandbox = sandbox();
+    let path = sandbox.dir.path().join("memory.sqlite");
+    remember(&mut sandbox.db, "the harbor lamp is green");
+    assert!(is_locked(&path));
+    drop(db::open(&path).unwrap());
+    assert!(is_locked(&path));
+}
+
+#[cfg(target_os = "linux")]
+fn is_locked(path: &Path) -> bool {
+    let file = format!(":{}", std::os::unix::fs::MetadataExt::ino(&path.metadata().unwrap()));
+    let owner = std::process::id().to_string();
+    let locks = std::fs::read_to_string("/proc/locks").unwrap();
+    let is_ours = |lock: &str| {
+        let mut fields = lock.split_whitespace();
+        fields.any(|field| field == owner) && fields.next().is_some_and(|field| field.ends_with(&file))
+    };
+    locks.lines().any(is_ours)
+}

@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Other programs that use the database, such as a backup, can no longer delete its log while a server has it open several times. This led to `disk I/O error` and could lose recent memories.
+
 ## [0.3.2] - 2026-12-27
 
 ### Changed
